@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_PLAN, deloadNow, goalStreak, isDeloadWeek, nextDeload, nextInRotation, parsePlan, plannedSessions, rotationOf, sessionToday, todayLine, trainingPushes, weekCount, type RoutineLite, type WorkoutLite } from '../src/lib/training.ts'
+import { DEFAULT_PLAN, catchUp, deloadNow, goalStreak, isDeloadWeek, nextDeload, nextInRotation, parsePlan, plannedSessions, rotationOf, sessionToday, todayLine, trainingPushes, weekCount, type RoutineLite, type WorkoutLite } from '../src/lib/training.ts'
 
 // 2026-12-07 es lunes.
 const routines: RoutineLite[] = [
@@ -107,4 +107,30 @@ test('descarga: avisos y resumen de la mañana', () => {
   assert.match(pushes.find((x) => x.tag === 'training-tomorrow')!.body, /descarga/)
   assert.match(todayLine(p, routines, [], 'nita', '2026-12-07')!, /descarga/)
   assert.doesNotMatch(todayLine(plan, routines, [], 'nita', '2026-12-07')!, /descarga/)
+})
+
+test('recuperar: si con los días que quedan no llega al objetivo', () => {
+  // Plan lunes y jueves, objetivo 2. Semana del lunes 7.
+  const p = { ...plan, goal: 2 }
+  const rs = routines.filter((r) => r.id !== 'ci') // sin la cinta fija de los sábados
+  // Sábado 12 sin haber ido el jueves: le falta 1 y ya no quedan días del plan → recupera Día 2.
+  const ws = [w('2026-12-07', 'd1')]
+  const c = catchUp(p, rs, ws, 'nita', '2026-12-12')
+  assert.equal(c?.missing, 1)
+  assert.equal(c?.routine?.id, 'd2')
+  // Miércoles 9: aún queda el jueves → no hace falta.
+  assert.equal(catchUp(p, rs, ws, 'nita', '2026-12-09'), null)
+  // Martes 8 sin haber ido el lunes: quedan el jueves (1) y faltan 2 → recupera Día 1.
+  assert.equal(catchUp(p, rs, [], 'nita', '2026-12-08')?.routine?.id, 'd1')
+  // Cumplido, sin objetivo o ya entrenó hoy → nada.
+  assert.equal(catchUp(p, rs, [...ws, w('2026-12-10', 'd2')], 'nita', '2026-12-12'), null)
+  assert.equal(catchUp({ ...p, goal: 0 }, rs, ws, 'nita', '2026-12-12'), null)
+  assert.equal(catchUp(p, rs, [...ws, w('2026-12-12')], 'nita', '2026-12-12'), null)
+  // Día del plan: es «hoy toca», no «recuperar».
+  assert.equal(catchUp(p, rs, [], 'nita', '2026-12-07'), null)
+})
+
+test('recuperar: un día fijo de otra rutina también cuenta como día de gimnasio', () => {
+  // Con la cinta fija del sábado, el sábado es «hoy toca», no «recuperar».
+  assert.equal(catchUp({ ...plan, goal: 2 }, routines, [w('2026-12-07', 'd1')], 'nita', '2026-12-12'), null)
 })

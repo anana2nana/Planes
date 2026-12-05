@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { saveRoutine, saveTrainingPlan, useRoutines, useTrainingPlans, useWorkouts } from '../../hooks/useFitness'
-import { DEFAULT_PLAN, deloadNow, goalStreak, isDeloadWeek, mondayOf, nextDeload, plannedSessions, rotationOf, weekCount, type TrainingPlan } from '../../lib/training'
+import { DEFAULT_PLAN, catchUp, deloadNow, goalStreak, isDeloadWeek, mondayOf, nextDeload, plannedSessions, rotationOf, weekCount, type TrainingPlan } from '../../lib/training'
 import { useSheetState } from '../../hooks/useSheetState'
 import {
   DAY_SHORT,
@@ -43,6 +43,7 @@ const addDaysStr = (s: string, n: number) => {
   const d = parse(s)
   return ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n))
 }
+const longDay = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })
 const card = 'rounded-3xl bg-surface p-4 shadow-[0_4px_16px_-6px_rgba(42,34,51,0.08)]'
 const daysText = (days: number[]) =>
   days.length
@@ -61,12 +62,17 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
     initial: WorkoutDraft
     startedAt: number | null
   } | null>(null)
-  const [sheet, openSheet, closeSheet] = useSheetState<{ type: 'start' } | { type: 'routine'; draft: RoutineDraft } | { type: 'plan' }>()
+  const [sheet, openSheet, closeSheet] = useSheetState<{ type: 'start'; date?: string } | { type: 'routine'; draft: RoutineDraft } | { type: 'plan' }>()
   const [live, setLive] = useState(() => readLive(me))
   const [library, setLibrary] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const [progress, setProgress] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [weekOffset, setWeekOffset] = useState(0)
+  const [pastDate, setPastDate] = useState<string | null>(null)
+  useEffect(() => {
+    if (sheet?.type !== 'start') setPastDate(null)
+  }, [sheet])
   const today = ymd(new Date())
   const isMe = whose === me
   const routines = allRoutines.filter((r) => r.owner === whose)
@@ -75,28 +81,36 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   const plan = plans[whose]
   const gymToday = todayGym(allRoutines, all, whose, today, plan)
   const todayRoutine = gymToday?.routine ?? null
-  const week = weekDates(today)
-  const groups = groupsThisWeek(workouts, today)
+  // La semana que se mira (‹ › para ver las anteriores).
+  const weekRef = addDaysStr(today, 7 * weekOffset)
+  const week = weekDates(weekRef)
+  const groups = groupsThisWeek(workouts, weekRef)
   const goal = plan?.goal ?? 0
-  const st = { thisWeek: weekCount(all, whose, today), weeks: goalStreak(all, whose, today, goal) }
+  const st = { thisWeek: weekCount(all, whose, weekRef), weeks: goalStreak(all, whose, today, goal) }
+  const recover = isMe && !live ? catchUp(plan, allRoutines, all, whose, today) : null
+  const recoverRoutine = recover?.routine ? (allRoutines.find((r) => r.id === recover.routine!.id) ?? null) : null
   const upcoming = plannedSessions(plan ?? { ...DEFAULT_PLAN, days: [] }, allRoutines, all, whose, today, addDaysStr(today, 13), today)
   const plannedDays = new Set(upcoming.map((u) => u.date))
   const deload = isDeloadWeek(plan, today)
   const partnerDays = new Set(all.filter((w) => w.owner === (whose === me ? partner : me)).map((w) => w.date))
   const monthRecords = useMemo(() => monthSummary(workouts, today.slice(0, 7)).records.length, [workouts, today])
 
-  const start = (r: Routine | null) => {
-    const open = () =>
+  /** Empezar hoy (en directo, con cronómetro) o apuntar uno de otro día (series ya marcadas: quita lo que no hiciste). */
+  const start = (r: Routine | null, date = today) => {
+    const past = date !== today
+    const open = () => {
+      const w = startFromRoutine(
+        r,
+        me,
+        date,
+        all.filter((x) => x.owner === me && x.date < date),
+        isDeloadWeek(plans[me], date),
+      )
       setLogger({
-        initial: startFromRoutine(
-          r,
-          me,
-          today,
-          all.filter((w) => w.owner === me),
-          isDeloadWeek(plans[me], today),
-        ),
-        startedAt: Date.now(),
+        initial: past ? { ...w, entries: w.entries.map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x, done: true })) })) } : w,
+        startedAt: past ? null : Date.now(),
       })
+    }
     // Desde la hoja: primero se cierra (vuelve atrás en el historial) y luego se abre el entreno encima.
     if (history.state?.sheet) {
       window.addEventListener('popstate', () => setTimeout(open, 0), {
@@ -137,21 +151,38 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
 
       {/* Esta semana */}
       <section className={card}>
-        <div className="flex items-baseline justify-between">
-          <h3 className="font-extrabold">Esta semana</h3>
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="flex items-center gap-1 font-extrabold">
+            <button onClick={() => setWeekOffset(weekOffset - 1)} aria-label="Semana anterior" className="grid size-7 place-items-center rounded-full bg-stone-100 text-sm">
+              ‹
+            </button>
+            <span className="px-1">{weekOffset === 0 ? 'Esta semana' : weekOffset === -1 ? 'La semana pasada' : `Semana del ${dayFmt.format(parse(week[0])).replace(/^\S+ /, '')}`}</span>
+            {weekOffset < 0 && (
+              <button onClick={() => setWeekOffset(weekOffset + 1)} aria-label="Semana siguiente" className="grid size-7 place-items-center rounded-full bg-stone-100 text-sm">
+                ›
+              </button>
+            )}
+          </h3>
           <span className="text-xs font-semibold text-muted">
             {goal > 0 ? `${st.thisWeek} de ${goal}${st.thisWeek >= goal ? ' ✅' : ''}` : `${st.thisWeek} ${st.thisWeek === 1 ? 'día' : 'días'}`}
-            {st.weeks > 1 && ` · 🔥 ${st.weeks} semanas seguidas`}
+            {weekOffset === 0 && st.weeks > 1 && ` · 🔥 ${st.weeks} semanas seguidas`}
           </span>
         </div>
-        {deload && <p className="mt-1 text-xs font-semibold text-emerald-700">🌿 Semana de descarga: mismos ejercicios, más suave</p>}
+        {deload && weekOffset === 0 && <p className="mt-1 text-xs font-semibold text-emerald-700">🌿 Semana de descarga: mismos ejercicios, más suave</p>}
+        {isMe && weekOffset === 0 && <p className="mt-1 text-[11px] text-muted">Toca un día para apuntar lo que hiciste (o ver lo que apuntaste).</p>}
         <div className="mt-3 grid grid-cols-7 gap-1 text-center">
           {week.map((d) => {
             const ws = workouts.filter((w) => w.date === d)
             const gs = [...new Set(ws.flatMap((w) => w.entries.map((e) => e.group)))]
             const together = ws.length > 0 && (partnerDays.has(d) || ws.some((w) => w.with))
             return (
-              <div key={d} className="relative flex flex-col items-center gap-1">
+              <button
+                key={d}
+                disabled={!isMe || d > today}
+                onClick={() => (ws.length ? setLogger({ initial: ws[0], startedAt: null }) : openSheet({ type: 'start', date: d }))}
+                aria-label={`${dayFmt.format(parse(d))}: ${ws.length ? 'ver el entreno' : 'apuntar un entreno'}`}
+                className="relative flex flex-col items-center gap-1 active:scale-95 disabled:active:scale-100"
+              >
                 {together && (
                   <span className="absolute -right-0.5 bottom-0 text-[11px]" title="Juntos" aria-label="Juntos">
                     👫
@@ -164,7 +195,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
                 >
                   {ws.length ? (GROUPS[gs[0]]?.emoji ?? '✓') : plannedDays.has(d) ? '🏋️' : ''}
                 </span>
-              </div>
+              </button>
             )
           })}
         </div>
@@ -203,11 +234,29 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
               <span className="rounded-full bg-white/25 px-3.5 py-2 text-sm font-bold">Empezar</span>
             </button>
           )}
+          {recover && (
+            <button
+              onClick={() => start(recoverRoutine)}
+              className="flex w-full items-center gap-3 rounded-3xl bg-amber-50 p-4 text-left active:scale-[0.99]"
+            >
+              <span className="text-3xl" aria-hidden>
+                🔄
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-bold uppercase tracking-wider text-amber-800/80">¿Recuperas hoy?</span>
+                <span className="block truncate text-lg font-extrabold text-amber-900">{recoverRoutine?.name ?? 'Gimnasio'}</span>
+                <span className="block text-xs text-amber-800">
+                  Te {recover.missing === 1 ? 'falta 1 día' : `faltan ${recover.missing} días`} para tu objetivo y esta semana ya no te toca más
+                </span>
+              </span>
+              <span className="rounded-full bg-amber-800 px-3.5 py-2 text-sm font-bold text-white">Empezar</span>
+            </button>
+          )}
           <button
             onClick={() => openSheet({ type: 'start' })}
-            className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold active:scale-[0.99] ${gymToday ? 'bg-surface shadow-sm' : 'bg-ink text-cream'}`}
+            className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold active:scale-[0.99] ${gymToday || recover ? 'bg-surface shadow-sm' : 'bg-ink text-cream'}`}
           >
-            ▶ {gymToday ? 'Otro entreno' : 'Empezar entreno'}
+            ▶ {gymToday || recover ? 'Otro entreno' : 'Empezar entreno'}
           </button>
         </div>
       )}
@@ -318,10 +367,24 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
       </section>
 
       {sheet?.type === 'start' && (
-        <BottomSheet open onClose={closeSheet} title="¿Qué entrenas?">
+        <BottomSheet open onClose={closeSheet} title={(pastDate ?? sheet.date ?? today) === today ? '¿Qué entrenas?' : `¿Qué entrenaste el ${longDay.format(parse(pastDate ?? sheet.date!))}?`}>
           <div className="space-y-2">
+            <label className="flex items-center justify-between gap-2 rounded-2xl bg-stone-50 px-3 py-2 text-sm font-semibold text-muted">
+              📅 Día
+              <input
+                type="date"
+                value={pastDate ?? sheet.date ?? today}
+                max={today}
+                onChange={(e) => e.target.value && setPastDate(e.target.value)}
+                aria-label="Día del entreno"
+                className="h-9 rounded-lg border border-stone-200 bg-surface px-2 font-bold text-ink"
+              />
+            </label>
+            {(pastDate ?? sheet.date ?? today) !== today && (
+              <p className="px-1 text-xs text-muted">Se apunta con las series ya marcadas y los kilos de la vez anterior: cambia lo que no cuadre y quita lo que no hiciste.</p>
+            )}
             {routines.map((r) => (
-              <button key={r.id} onClick={() => start(r)} className="flex w-full items-center gap-3 rounded-2xl bg-stone-50 p-3 text-left active:scale-[0.99]">
+              <button key={r.id} onClick={() => start(r, pastDate ?? sheet.date ?? today)} className="flex w-full items-center gap-3 rounded-2xl bg-stone-50 p-3 text-left active:scale-[0.99]">
                 <span className="text-xl" aria-hidden>
                   {routineGroups(r)
                     .slice(0, 2)
@@ -334,7 +397,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
                 </span>
               </button>
             ))}
-            <button onClick={() => start(null)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-stone-200 p-3 text-left font-bold">
+            <button onClick={() => start(null, pastDate ?? sheet.date ?? today)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-stone-200 p-3 text-left font-bold">
               <span className="text-xl" aria-hidden>
                 ✨
               </span>

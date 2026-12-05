@@ -138,6 +138,22 @@ export function sessionToday(plan: TrainingPlan, routines: RoutineLite[], workou
   return plannedSessions(plan, routines, workouts, owner, today, today, today)[0] ?? null
 }
 
+/**
+ * Recuperar: hoy no es día de gimnasio, pero con los días que quedan del plan esta semana no llega al
+ * objetivo (p. ej. faltó el martes y es sábado). Propone la que toca de la rotación (null si no hace falta).
+ */
+export function catchUp(plan: TrainingPlan | null, routines: RoutineLite[], workouts: WorkoutLite[], owner: Who, today: string): { routine: RoutineLite | null; missing: number } | null {
+  if (!plan || plan.goal <= 0) return null
+  if (workouts.some((w) => w.owner === owner && w.date === today)) return null
+  if (sessionToday(plan, routines, workouts, owner, today)) return null
+  const missing = plan.goal - weekCount(workouts, owner, today)
+  if (missing <= 0) return null
+  const sunday = addDays(mondayOf(today), 6)
+  const left = plannedSessions(plan, routines, workouts, owner, addDays(today, 1), sunday, today).length
+  if (left >= missing) return null
+  return { routine: nextInRotation(rotationOf(plan, routines, owner), workouts, owner), missing }
+}
+
 export function mondayOf(date: string): string {
   return addDays(date, -((dow(date) + 6) % 7))
 }

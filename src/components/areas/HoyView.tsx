@@ -1,6 +1,7 @@
 import { useCouple } from '../../hooks/useCouple'
 import { useRoutines, useTrainingPlans, useWorkouts } from '../../hooks/useFitness'
 import { GROUPS, routineGroups, todayGym, ymd } from '../../lib/fitness'
+import { catchUp } from '../../lib/training'
 import { useTrips } from '../trips/TripsView'
 import { useTimeline } from '../../hooks/useTimeline'
 import { useCapsules } from '../us/UsViews'
@@ -56,6 +57,7 @@ export function HoyView({ plans, me, onOpen, onToast, go }: { plans: Plan[]; me:
   const { workouts } = useWorkouts()
   const gymPlan = useTrainingPlans()[me]
   const gym = todayGym(routines, workouts, me, ymd(now), gymPlan)
+  const recover = gym ? null : catchUp(gymPlan, routines, workouts, me, ymd(now))
   const timeline = useTimeline(me)
   const ymdT = (t: number) => ymd(new Date(t))
   const weekExtra = timeline.filter((i) => i.date >= ymdT(tomorrow) && i.date < ymdT(weekEnd) && !(i.section === 'viajes' && i.detail.startsWith('Día ')))
@@ -75,6 +77,7 @@ export function HoyView({ plans, me, onOpen, onToast, go }: { plans: Plan[]; me:
       on: () => go('nosotros', 'viajes'),
     },
     gym && { key: 'gym', emoji: gym.routine ? GROUPS[routineGroups(gym.routine)[0] ?? 'otro'].emoji : '🏋️', title: 'Hoy toca gimnasio', text: gym.routine?.name ?? '¡A entrenar!', on: () => go('bienestar', 'entrenos') },
+    recover && { key: 'recover', emoji: '🔄', title: '¿Recuperas hoy el gimnasio?', text: `${recover.routine?.name ?? 'Te falta un día'} · para llegar a tu objetivo`, on: () => go('bienestar', 'entrenos') },
     pending.length > 0 && {
       key: 'compra',
       emoji: '🛒',
