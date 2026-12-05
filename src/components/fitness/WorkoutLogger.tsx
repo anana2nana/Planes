@@ -84,6 +84,7 @@ export function WorkoutLogger({
   const live = startedAt !== null
   const [w, setW] = useState(initial)
   const [picking, setPicking] = useState(false)
+  const [swap, setSwap] = useState<number | null>(null)
   const [rest, setRest] = useState<{ end: number; total: number } | null>(null)
   const [restSecs, setRestSecs] = useState(readRest)
   const [now, setNow] = useState(Date.now())
@@ -188,6 +189,7 @@ export function WorkoutLogger({
             onChange={(x) => setEntry(i, x)}
             onToggle={(k) => toggleSet(i, k)}
             onRemove={() => setW({ ...w, entries: w.entries.filter((_, j) => j !== i) })}
+            onSwap={e.sets.some((s) => s.done) || e.minutes ? undefined : () => setSwap(i)}
           />
         ))}
         <button
@@ -290,12 +292,29 @@ export function WorkoutLogger({
         </div>
       )}
 
+      {swap !== null && w.entries[swap] && (
+        <BottomSheet open onClose={() => setSwap(null)} title={`Cambiar «${w.entries[swap].name}»`}>
+          <ExercisePicker
+            me={me}
+            onError={onError}
+            swapFor={w.entries[swap].name}
+            exclude={w.entries.map((e) => e.name)}
+            onPick={({ name, group }) => {
+              const old = w.entries[swap]
+              setW((x) => ({ ...x, entries: x.entries.map((e, j) => (j === swap ? newEntry(name, group, mine, old.sets.length || 3, old.sets[0]?.reps ?? 10) : e)) }))
+              setSwap(null)
+            }}
+          />
+        </BottomSheet>
+      )}
       {picking && (
         <BottomSheet open onClose={() => setPicking(false)} title="Añadir ejercicio">
           <ExercisePicker
+            me={me}
+            onError={onError}
             initialGroup={w.entries[w.entries.length - 1]?.group}
             exclude={w.entries.map((e) => e.name)}
-            onPick={(name, group) => {
+            onPick={({ name, group }) => {
               setW((x) => ({
                 ...x,
                 entries: [...x.entries, newEntry(name, group, mine)],
@@ -343,6 +362,7 @@ function EntryCard({
   onChange,
   onToggle,
   onRemove,
+  onSwap,
 }: {
   entry: Entry
   last: { date: string; entry: Entry } | null
@@ -350,6 +370,7 @@ function EntryCard({
   onChange: (e: Entry) => void
   onToggle: (k: number) => void
   onRemove: () => void
+  onSwap?: () => void
 }) {
   const cardio = entry.group === 'cardio'
   const top = Math.max(0, ...entry.sets.filter((s) => s.done).map((s) => s.kg ?? 0))
@@ -374,6 +395,11 @@ function EntryCard({
           </p>
           {record && <p className="mt-0.5 text-xs font-bold text-amber-700">🏆 ¡Nueva marca! (antes {best!.kg.toLocaleString('es-ES')} kg)</p>}
         </div>
+        {onSwap && (
+          <button onClick={onSwap} aria-label={`Cambiar ${entry.name} por otro parecido`} className="grid size-8 place-items-center text-sm text-muted">
+            🔁
+          </button>
+        )}
         <button onClick={onRemove} aria-label={`Quitar ${entry.name}`} className="grid size-8 place-items-center text-muted">
           <TrashIcon className="size-4" />
         </button>

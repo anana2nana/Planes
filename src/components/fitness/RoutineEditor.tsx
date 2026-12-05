@@ -21,6 +21,7 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
   const [d, setD] = useState(draft)
   const [picking, setPicking] = useState(draft.exercises.length === 0)
   const [confirm, setConfirm] = useState(false)
+  const [swap, setSwap] = useState<number | null>(null)
   const dirty = JSON.stringify(d) !== JSON.stringify(draft)
   const setEx = (i: number, e: RoutineExercise) => setD({ ...d, exercises: d.exercises.map((x, j) => (j === i ? e : x)) })
   const move = (i: number, dir: -1 | 1) => {
@@ -139,6 +140,9 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
                   </button>
                 )}
               </span>
+              <button type="button" onClick={() => setSwap(i)} aria-label={`Cambiar ${e.name} por otro parecido`} className="grid size-8 place-items-center text-sm text-muted">
+                🔁
+              </button>
               <button
                 type="button"
                 onClick={() =>
@@ -157,9 +161,11 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
           {picking ? (
             <div className="rounded-2xl border-2 border-dashed border-stone-200 p-3">
               <ExercisePicker
+                me={d.owner}
+                onError={onError}
                 initialGroup={d.exercises[d.exercises.length - 1]?.group}
                 exclude={d.exercises.map((e) => e.name)}
-                onPick={(name, group) =>
+                onPick={({ name, group }) =>
                   setD((x) => ({
                     ...x,
                     exercises: [
@@ -209,6 +215,20 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
             </button>
           ))}
       </div>
+      {swap !== null && d.exercises[swap] && (
+        <BottomSheet open onClose={() => setSwap(null)} title={`Cambiar «${d.exercises[swap].name}»`}>
+          <ExercisePicker
+            me={d.owner}
+            onError={onError}
+            swapFor={d.exercises[swap].name}
+            exclude={d.exercises.map((e) => e.name)}
+            onPick={({ name, group }) => {
+              setEx(swap, { ...d.exercises[swap], name, group })
+              setSwap(null)
+            }}
+          />
+        </BottomSheet>
+      )}
     </BottomSheet>
   )
 }

@@ -1,6 +1,7 @@
 // Salud: entrenos por grupos musculares y peso corporal. Puro y testeado (tests/fitness.test.ts).
 
 import type { PersonId } from './types'
+import { exerciseKey, findExercise } from './exercises.ts'
 
 export type MuscleGroup = 'pecho' | 'espalda' | 'pierna' | 'gluteo' | 'hombro' | 'biceps' | 'triceps' | 'core' | 'cardio' | 'otro'
 
@@ -18,25 +19,9 @@ export const GROUPS: Record<MuscleGroup, { label: string; emoji: string }> = {
 }
 export const GROUP_ORDER = Object.keys(GROUPS) as MuscleGroup[]
 
-/** Ejercicios habituales por grupo (se pueden escribir otros). */
-export const CATALOG: Record<MuscleGroup, string[]> = {
-  pecho: ['Press banca', 'Press inclinado con mancuernas', 'Aperturas', 'Cruce de poleas', 'Fondos', 'Flexiones', 'Press en máquina'],
-  espalda: ['Dominadas', 'Jalón al pecho', 'Remo con barra', 'Remo con mancuerna', 'Remo en polea baja', 'Peso muerto', 'Pullover'],
-  pierna: ['Sentadilla', 'Prensa', 'Zancadas', 'Extensión de cuádriceps', 'Curl femoral', 'Peso muerto rumano', 'Gemelos', 'Sentadilla búlgara'],
-  gluteo: ['Hip thrust', 'Puente de glúteo', 'Patada de glúteo', 'Abducción en máquina', 'Peso muerto sumo'],
-  hombro: ['Press militar', 'Elevaciones laterales', 'Elevaciones frontales', 'Pájaros', 'Face pull'],
-  biceps: ['Curl con barra', 'Curl con mancuernas', 'Curl martillo', 'Curl en polea'],
-  triceps: ['Press francés', 'Extensión en polea', 'Fondos en banco', 'Patada de tríceps'],
-  core: ['Plancha', 'Crunch', 'Elevación de piernas', 'Rueda abdominal', 'Russian twist'],
-  cardio: ['Correr', 'Cinta', 'Bici', 'Elíptica', 'Remo (máquina)', 'Comba', 'Caminar', 'Nadar', 'Clase'],
-  otro: ['Estiramientos', 'Yoga', 'Pilates', 'Movilidad'],
-}
-
-/** El grupo de un ejercicio del catálogo (o null si es uno propio). */
+/** El grupo de un ejercicio de la base (o null si no está: uno escrito a mano). */
 export function groupOf(exercise: string): MuscleGroup | null {
-  const n = exercise.trim().toLowerCase()
-  for (const g of GROUP_ORDER) if (CATALOG[g].some((e) => e.toLowerCase() === n)) return g
-  return null
+  return findExercise(exercise)?.group ?? null
 }
 
 export interface SetLog {
@@ -109,7 +94,8 @@ export const DAY_SHORT = ['D', 'L', 'M', 'X', 'J', 'V', 'S']
 /** Lunes a domingo, para elegir días. */
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
 
-const norm = (s: string) => s.trim().toLowerCase()
+/** Mismo ejercicio aunque se llame distinto («Prensa» = «Prensa de piernas»). */
+const norm = (s: string) => exerciseKey(s)
 const isCardio = (e: Pick<Entry, 'group'>) => e.group === 'cardio'
 /** Series que cuentan: las marcadas como hechas (o, si no se marcó ninguna, las que tienen datos). */
 export function doneSets(e: Entry): SetLog[] {

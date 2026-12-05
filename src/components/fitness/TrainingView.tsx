@@ -25,6 +25,7 @@ import { Avatar } from '../Avatar'
 import { BottomSheet } from '../BottomSheet'
 import { PlusIcon } from '../Icons'
 import { LineChart } from '../home/Charts'
+import { ExerciseLibrary } from './ExercisePicker'
 import { RoutineEditor, emptyRoutine, type RoutineDraft } from './RoutineEditor'
 import { WorkoutLogger, readLive, type WorkoutDraft } from './WorkoutLogger'
 
@@ -61,6 +62,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   } | null>(null)
   const [sheet, openSheet, closeSheet] = useSheetState<{ type: 'start' } | { type: 'routine'; draft: RoutineDraft }>()
   const [live, setLive] = useState(() => readLive(me))
+  const [library, setLibrary] = useState(false)
   const today = ymd(new Date())
   const isMe = whose === me
   const routines = allRoutines.filter((r) => r.owner === whose)
@@ -219,6 +221,15 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
             ))}
           </div>
         )}
+        <button onClick={() => setLibrary(true)} className={`${card} flex w-full items-center gap-3 p-3.5 text-left active:scale-[0.99]`}>
+          <span className="text-2xl" aria-hidden>
+            📚
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-extrabold">Ejercicios</span>
+            <span className="block text-xs text-muted">Con fotos, por músculo y por máquina · favoritos y los vuestros</span>
+          </span>
+        </button>
       </section>
 
       <Progress workouts={workouts} color={whose === 'nita' ? 'var(--color-nita)' : 'var(--color-kitos)'} />
@@ -280,6 +291,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
         </BottomSheet>
       )}
       {sheet?.type === 'routine' && <RoutineEditor draft={sheet.draft} onClose={closeSheet} onError={onError} />}
+      {library && <ExerciseLibrary me={me} onError={onError} onClose={() => setLibrary(false)} />}
       {logger && (
         <WorkoutLogger
           initial={logger.initial}

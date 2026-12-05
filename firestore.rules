@@ -242,6 +242,15 @@ service cloud.firestore {
         && request.resource.data.date is string && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && request.resource.data.entries is list && request.resource.data.entries.size() <= 40;
     }
+    // Base de ejercicios: los vuestros y vuestras fotos de las máquinas (los favoritos van en config/exerciseFavs).
+    match /exercises/{exerciseId} {
+      allow read, delete: if isCouple();
+      allow create, update: if isCouple()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && (request.resource.data.get('photo', null) == null
+          || (request.resource.data.photo is string && request.resource.data.photo.size() < 300000));
+    }
     // ⚖️ Peso y medidas: cada uno solo ve los suyos.
     match /bodyLogs/{logId} {
       allow read, delete: if isCouple() && resource.data.owner == me();

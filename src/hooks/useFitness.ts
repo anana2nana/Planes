@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where, type Query } from 'firebase/firestore'
+import { arrayRemove, arrayUnion, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where, type Query } from 'firebase/firestore'
 import { db } from '../lib/firebase'
 import { GROUPS, type BodyLog, type Entry, type MuscleGroup, type Routine, type Workout } from '../lib/fitness'
 import type { PersonId } from '../lib/types'
+import { buildExercises, parseCustomExercise, type CustomExercise } from '../lib/exercises'
 
 const routines = collection(db, 'routines')
 const workouts = collection(db, 'workouts')
 const bodyLogs = collection(db, 'bodyLogs')
+const exercises = collection(db, 'exercises')
+const favsDoc = doc(db, 'config', 'exerciseFavs')
 
 const owner = (v: unknown): PersonId => (v === 'kitos' ? 'kitos' : 'nita')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -116,3 +119,29 @@ export const saveBodyLog = (l: Omit<BodyLog, 'id'> & { id?: string }, onError: (
 export const deleteRoutine = (id: string) => deleteDoc(doc(routines, id))
 export const deleteWorkout = (id: string) => deleteDoc(doc(workouts, id))
 export const deleteBodyLog = (id: string) => deleteDoc(doc(bodyLogs, id))
+
+// ─── Base de ejercicios: los vuestros (y vuestras fotos de las máquinas) y los favoritos de cada uno ───
+
+const isGroup = (v: unknown): v is MuscleGroup => typeof v === 'string' && v in GROUPS
+
+export function useExercises(me: PersonId) {
+  const { list: custom } = useCollection(exercises, (id, x) => parseCustomExercise(id, x, isGroup))
+  const [favs, setFavs] = useState<string[]>([])
+  useEffect(
+    () =>
+      onSnapshot(favsDoc, (d) => {
+        const v = d.data()?.[me]
+        setFavs(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+      }),
+    [me],
+  )
+  const all = useMemo(() => buildExercises(custom), [custom])
+  return { exercises: all, custom, favs }
+}
+
+export function toggleFavExercise(me: PersonId, id: string, on: boolean, onError: (m: string) => void) {
+  setDoc(favsDoc, { [me]: on ? arrayUnion(id) : arrayRemove(id) }, { merge: true }).catch((e: Error) => onError(e.message))
+}
+export const saveCustomExercise = (e: Omit<CustomExercise, 'id'> & { id?: string }, onError: (m: string) => void) =>
+  save(exercises as typeof routines, e, onError)
+export const deleteCustomExercise = (id: string) => deleteDoc(doc(exercises, id))
