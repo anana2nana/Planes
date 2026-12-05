@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { deleteRoutine, saveRoutine } from '../../hooks/useFitness'
+import { deleteRoutine, saveRoutine, useExercises } from '../../hooks/useFitness'
 import { DAY_SHORT, GROUPS, WEEK_ORDER, kgsText, parseKgs, type Routine, type RoutineExercise } from '../../lib/fitness'
-import type { Exercise } from '../../lib/exercises'
+import { findExercise, type Exercise } from '../../lib/exercises'
 import type { PersonId } from '../../lib/types'
 import { BottomSheet } from '../BottomSheet'
 import { ChevronIcon, PlusIcon, TrashIcon } from '../Icons'
-import { ExercisePicker } from './ExercisePicker'
+import { ExerciseInfo, ExercisePicker, ExerciseThumb } from './ExercisePicker'
 
 export type RoutineDraft = Omit<Routine, 'id'> & { id?: string }
 export const emptyRoutine = (owner: PersonId): RoutineDraft => ({
@@ -32,6 +32,8 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
   const [picking, setPicking] = useState(draft.exercises.length === 0)
   const [confirm, setConfirm] = useState(false)
   const [swap, setSwap] = useState<number | null>(null)
+  const [info, setInfo] = useState<number | null>(null)
+  const { exercises } = useExercises(draft.owner)
   const dirty = JSON.stringify(d) !== JSON.stringify(draft)
   const setEx = (i: number, e: RoutineExercise) => setD({ ...d, exercises: d.exercises.map((x, j) => (j === i ? e : x)) })
   const move = (i: number, dir: -1 | 1) => {
@@ -123,13 +125,15 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
           {d.exercises.map((e, i) => (
             <div key={`${e.name}-${i}`} className="rounded-2xl bg-stone-50 p-2.5">
               <div className="flex items-center gap-2">
-                <span className="text-lg" aria-hidden>
-                  {GROUPS[e.group].emoji}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold">{e.name}</span>
-                  <span className="block text-[11px] text-muted">{GROUPS[e.group].label}</span>
-                </span>
+                <button type="button" onClick={() => setInfo(i)} aria-label={`Cómo se hace ${e.name}`} className="flex min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-70">
+                  <ExerciseThumb e={findExercise(e.name, exercises) ?? { id: '', photo: null, img: false, group: e.group }} className="size-11" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold">{e.name}</span>
+                    <span className="block text-[11px] text-muted">
+                      {GROUPS[e.group].label} · <span className="font-bold text-both">Cómo se hace ›</span>
+                    </span>
+                  </span>
+                </button>
                 <span className="flex flex-col">
                   {i > 0 && (
                     <button type="button" onClick={() => move(i, -1)} aria-label="Subir" className="grid size-6 place-items-center text-muted">
@@ -257,6 +261,7 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
             </button>
           ))}
       </div>
+      {info !== null && d.exercises[info] && <ExerciseInfo name={d.exercises[info].name} group={d.exercises[info].group} me={d.owner} onError={onError} onClose={() => setInfo(null)} />}
       {swap !== null && d.exercises[swap] && (
         <BottomSheet open onClose={() => setSwap(null)} title={`Cambiar «${d.exercises[swap].name}»`}>
           <ExercisePicker

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { deleteCustomExercise, saveCustomExercise, toggleFavExercise, useExercises } from '../../hooks/useFitness'
 import { useLayer } from '../../hooks/useLayer'
-import { EQUIPMENT, EQUIPMENT_ORDER, MUSCLES, exerciseFacts, photoOf, searchExercises, similarExercises, type Equipment, type Exercise, type Measure } from '../../lib/exercises'
+import { EQUIPMENT, EQUIPMENT_ORDER, MUSCLES, exerciseFacts, findExercise, photoOf, searchExercises, similarExercises, type Equipment, type Exercise, type Measure } from '../../lib/exercises'
 import { GROUPS, GROUP_ORDER, type MuscleGroup } from '../../lib/fitness'
 import { squarePhoto } from '../../lib/image'
 import type { PersonId } from '../../lib/types'
@@ -195,6 +195,7 @@ function ExerciseDetail({
   onOpen,
   onPick,
   pickLabel,
+  unknown = false,
 }: {
   ex: Exercise
   all: Exercise[]
@@ -205,6 +206,8 @@ function ExerciseDetail({
   onOpen: (id: string) => void
   onPick?: () => void
   pickLabel: string
+  /** No está en la base de ejercicios (un nombre escrito a mano): solo vídeos y parecidos. */
+  unknown?: boolean
 }) {
   const close = useLayer('exercise', onClose)
   const [frame, setFrame] = useState<0 | 1>(0)
@@ -246,14 +249,14 @@ function ExerciseDetail({
           <ChevronIcon className="size-4 rotate-180" />
         </button>
         <h2 className="min-w-0 flex-1 truncate text-lg font-extrabold">{ex.name}</h2>
-        <button
+        {!unknown && <button
           onClick={() => toggleFavExercise(me, ex.id, !fav, onError)}
           aria-pressed={fav}
           aria-label={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
           className={`grid size-10 place-items-center rounded-full text-lg shadow-sm ${fav ? 'bg-amber-100' : 'bg-surface grayscale'}`}
         >
           ⭐
-        </button>
+        </button>}
       </div>
       <main className="mx-auto max-w-2xl space-y-4 px-4 pb-32">
         <div className="relative overflow-hidden rounded-3xl bg-white">
@@ -283,28 +286,7 @@ function ExerciseDetail({
           {ex.custom && <span className="rounded-full bg-both/15 px-2.5 py-1">Vuestro</span>}
         </div>
 
-        {(ex.muscles.length > 0 || ex.secondary.length > 0) && (
-          <section className="rounded-3xl bg-surface p-4 text-sm">
-            {ex.muscles.length > 0 && (
-              <p>
-                <b>Trabaja:</b> {ex.muscles.map((m) => MUSCLES[m] ?? m).join(', ')}
-              </p>
-            )}
-            {ex.secondary.length > 0 && (
-              <p className="mt-1 text-muted">
-                <b className="text-ink">También:</b> {ex.secondary.map((m) => (MUSCLES[m] ?? m).toLowerCase()).join(', ')}
-              </p>
-            )}
-          </section>
-        )}
-        {ex.tip && (
-          <section className="rounded-3xl bg-surface p-4 text-sm">
-            <h3 className="mb-1 font-extrabold">💡 Cómo se hace</h3>
-            <p className="leading-relaxed">{ex.tip}</p>
-          </section>
-        )}
-
-        <section className="space-y-2 rounded-3xl bg-surface p-4 text-sm">
+        {!unknown && (<section className="space-y-2 rounded-3xl bg-surface p-4 text-sm">
           <h3 className="font-extrabold">🏋️ En vuestro gimnasio</h3>
           <textarea
             value={note}
@@ -327,7 +309,45 @@ function ExerciseDetail({
             )}
             <input ref={file} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
           </div>
-        </section>
+        </section>)}
+        {unknown && (
+          <p className="rounded-2xl bg-stone-100 px-3.5 py-2.5 text-sm text-muted">Este no está en la base de ejercicios, así que no tiene dibujos. Mira los vídeos o cámbialo por uno parecido (🔁).</p>
+        )}
+        <a
+          href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`cómo hacer ${ex.name} técnica gimnasio`)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-3 rounded-3xl bg-rose-50 p-4 active:scale-[0.99]"
+        >
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-rose-600 text-lg text-white" aria-hidden>
+            ▶
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-extrabold text-rose-700">Ver vídeos de cómo se hace</span>
+            <span className="block text-xs text-rose-700/80">Se abre YouTube con la búsqueda hecha</span>
+          </span>
+        </a>
+        {(ex.muscles.length > 0 || ex.secondary.length > 0) && (
+          <section className="rounded-3xl bg-surface p-4 text-sm">
+            {ex.muscles.length > 0 && (
+              <p>
+                <b>Trabaja:</b> {ex.muscles.map((m) => MUSCLES[m] ?? m).join(', ')}
+              </p>
+            )}
+            {ex.secondary.length > 0 && (
+              <p className="mt-1 text-muted">
+                <b className="text-ink">También:</b> {ex.secondary.map((m) => (MUSCLES[m] ?? m).toLowerCase()).join(', ')}
+              </p>
+            )}
+          </section>
+        )}
+        {ex.tip && (
+          <section className="rounded-3xl bg-surface p-4 text-sm">
+            <h3 className="mb-1 font-extrabold">💡 Cómo se hace</h3>
+            <p className="leading-relaxed">{ex.tip}</p>
+          </section>
+        )}
+
 
         {similar.length > 0 && (
           <section>
@@ -540,4 +560,18 @@ export function ExerciseLibrary({ me, onError, onClose }: { me: PersonId; onErro
       </main>
     </div>
   )
+}
+
+/**
+ * Ficha de un ejercicio a partir de su nombre (desde una rutina o un entreno): busca en la base
+ * (también por alias y en los vuestros); si no está, una ficha mínima con vídeos y parecidos.
+ */
+export function ExerciseInfo({ name, group, me, onError, onClose }: { name: string; group: MuscleGroup; me: PersonId; onError: (m: string) => void; onClose: () => void }) {
+  const { exercises, favs } = useExercises(me)
+  const found = findExercise(name, exercises)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const ex: Exercise =
+    (openId ? exercises.find((e) => e.id === openId) : null) ??
+    found ?? { id: `?${name}`, name, group, equipment: group === 'cardio' ? 'cardio' : 'otro', muscles: [], secondary: [], measure: group === 'cardio' ? 'cardio' : 'reps', level: '', img: false, photo: null, note: '', custom: false }
+  return <ExerciseDetail key={ex.id} ex={ex} all={exercises} me={me} fav={favs.includes(ex.id)} onError={onError} onClose={onClose} onOpen={setOpenId} pickLabel="" unknown={!found && !openId} />
 }

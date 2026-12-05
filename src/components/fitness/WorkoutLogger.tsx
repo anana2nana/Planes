@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { deleteWorkout, saveWorkout } from '../../hooks/useFitness'
+import { deleteWorkout, saveWorkout, useExercises } from '../../hooks/useFitness'
 import { useLayer } from '../../hooks/useLayer'
 import { beep, useWakeLock } from '../../hooks/useWakeLock'
-import { GROUPS, bestSet, deloadEntry, kgStep, lastTime, newEntry, platesPerSide, suggestNext, summarize, warmupKg, ymd, type Effort, type Entry, type Workout } from '../../lib/fitness'
-import { findExercise } from '../../lib/exercises'
+import { bestSet, deloadEntry, kgStep, lastTime, newEntry, platesPerSide, suggestNext, summarize, warmupKg, ymd, type Effort, type Entry, type Workout } from '../../lib/fitness'
+import { findExercise, type Exercise } from '../../lib/exercises'
 import { clock } from '../../lib/recipe'
 import { PEOPLE } from '../../lib/people'
 import type { PersonId } from '../../lib/types'
 import { BottomSheet } from '../BottomSheet'
 import { CloseIcon, PlusIcon, TrashIcon } from '../Icons'
-import { ExercisePicker } from './ExercisePicker'
+import { ExerciseInfo, ExercisePicker, ExerciseThumb } from './ExercisePicker'
 
 export type WorkoutDraft = Omit<Workout, 'id'> & { id?: string }
 
@@ -92,6 +92,8 @@ export function WorkoutLogger({
   const [w, setW] = useState(initial)
   const [picking, setPicking] = useState(false)
   const [swap, setSwap] = useState<number | null>(null)
+  const [info, setInfo] = useState<number | null>(null)
+  const { exercises } = useExercises(me)
   const [rest, setRest] = useState<{ end: number; total: number } | null>(null)
   // El descanso de la rutina manda (60 s en la de Synergym); si no, el último que elegiste.
   const [restSecs, setRestSecs] = useState(() => initial.entries.find((e) => e.rest)?.rest ?? readRest())
@@ -246,6 +248,8 @@ export function WorkoutLogger({
             onToggle={(k) => toggleSet(i, k)}
             onRemove={() => setW({ ...w, entries: w.entries.filter((_, j) => j !== i) })}
             onSwap={e.sets.some((s) => s.done) || e.minutes ? undefined : () => setSwap(i)}
+            onInfo={() => setInfo(i)}
+            known={findExercise(e.name, exercises)}
           />
         ))}
         <button
@@ -348,6 +352,7 @@ export function WorkoutLogger({
         </div>
       )}
 
+      {info !== null && w.entries[info] && <ExerciseInfo name={w.entries[info].name} group={w.entries[info].group} me={me} onError={onError} onClose={() => setInfo(null)} />}
       {swap !== null && w.entries[swap] && (
         <BottomSheet open onClose={() => setSwap(null)} title={`Cambiar «${w.entries[swap].name}»`}>
           <ExercisePicker
@@ -431,6 +436,8 @@ function EntryCard({
   onToggle,
   onRemove,
   onSwap,
+  onInfo,
+  known,
 }: {
   entry: Entry
   last: { date: string; entry: Entry } | null
@@ -443,6 +450,8 @@ function EntryCard({
   onToggle: (k: number) => void
   onRemove: () => void
   onSwap?: () => void
+  onInfo: () => void
+  known: Exercise | null
 }) {
   const cardio = entry.group === 'cardio'
   const work = entry.sets.filter((s) => !s.warmup)
@@ -480,11 +489,15 @@ function EntryCard({
   return (
     <section className="rounded-3xl bg-surface p-3.5 shadow-[0_4px_16px_-6px_rgba(42,34,51,0.08)]">
       <div className="mb-2 flex items-start gap-2">
-        <span className="text-xl" aria-hidden>
-          {GROUPS[entry.group].emoji}
-        </span>
+        <button type="button" onClick={onInfo} aria-label={`Cómo se hace ${entry.name}`} className="shrink-0 active:opacity-70">
+          <ExerciseThumb e={known ?? { id: '', photo: null, img: false, group: entry.group }} className="size-12" />
+        </button>
         <div className="min-w-0 flex-1">
-          <h3 className="font-extrabold leading-tight">{entry.name}</h3>
+          <h3 className="font-extrabold leading-tight">
+            <button type="button" onClick={onInfo} className="text-left active:opacity-70">
+              {entry.name} <span className="text-xs font-bold text-both">ⓘ</span>
+            </button>
+          </h3>
           <p className="text-xs text-muted">
             {last ? (
               <>
