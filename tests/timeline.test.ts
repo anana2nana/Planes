@@ -57,3 +57,32 @@ test('calendario: cobros que se repiten en el rango', () => {
     ['2026-10-31', '2026-11-30', '2026-12-31', '2027-01-31'],
   )
 })
+
+test('calendario: días de gimnasio previstos (los tuyos) y entrenos hechos (de los dos)', () => {
+  // 9 oct 2026 es viernes.
+  const items = timelineItems(
+    {
+      ...empty,
+      training: {
+        plan: { days: [1, 4], goal: 2, rotation: [], remind: true },
+        routines: [
+          { id: 'd1', owner: 'nita', name: 'Día 1', days: [] },
+          { id: 'd2', owner: 'nita', name: 'Día 2', days: [] },
+        ],
+        workouts: [
+          { id: 'a', owner: 'nita', date: '2026-10-08', routineId: 'd1', name: 'Día 1', duration: 50 },
+          { id: 'b', owner: 'kitos', date: '2026-10-09', routineId: null, name: 'Pecho', duration: null },
+        ],
+      },
+    },
+    'nita',
+    '2026-10-01',
+    '2026-10-15',
+    today,
+  )
+  assert.deepEqual(
+    items.map((i) => `${i.date} ${i.emoji} ${i.title} · ${i.detail}`),
+    ['2026-10-08 💪 Día 1 · Entreno · 50 min', '2026-10-09 💪 Kitos: Pecho · Entreno', '2026-10-12 🏋️ Gimnasio: Día 2 · Toca entrenar', '2026-10-15 🏋️ Gimnasio: Día 1 · Toca entrenar'],
+  )
+  assert.ok(items.every((i) => i.section === 'entrenos' && i.area === 'bienestar'))
+})

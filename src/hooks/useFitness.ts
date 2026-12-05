@@ -3,6 +3,7 @@ import { arrayRemove, arrayUnion, collection, deleteDoc, doc, onSnapshot, query,
 import { db } from '../lib/firebase'
 import { GROUPS, type BodyLog, type Entry, type MuscleGroup, type Routine, type Workout } from '../lib/fitness'
 import type { PersonId } from '../lib/types'
+import { parsePlan, type TrainingPlan } from '../lib/training'
 import { buildExercises, parseCustomExercise, type CustomExercise } from '../lib/exercises'
 
 const routines = collection(db, 'routines')
@@ -10,6 +11,7 @@ const workouts = collection(db, 'workouts')
 const bodyLogs = collection(db, 'bodyLogs')
 const exercises = collection(db, 'exercises')
 const favsDoc = doc(db, 'config', 'exerciseFavs')
+const trainingDoc = doc(db, 'config', 'training')
 
 const owner = (v: unknown): PersonId => (v === 'kitos' ? 'kitos' : 'nita')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -159,3 +161,22 @@ export function toggleFavExercise(me: PersonId, id: string, on: boolean, onError
 export const saveCustomExercise = (e: Omit<CustomExercise, 'id'> & { id?: string }, onError: (m: string) => void) =>
   save(exercises as typeof routines, e, onError)
 export const deleteCustomExercise = (id: string) => deleteDoc(doc(exercises, id))
+
+// ─── Plan de entreno de cada uno (config/training): días, objetivo semanal, rotación y avisos ───
+
+/** null = aún no lo ha configurado. */
+export function useTrainingPlans(): Record<PersonId, TrainingPlan | null> {
+  const [plans, setPlans] = useState<Record<PersonId, TrainingPlan | null>>({ nita: null, kitos: null })
+  useEffect(
+    () =>
+      onSnapshot(trainingDoc, (d) => {
+        const x = d.data() ?? {}
+        setPlans({ nita: x.nita ? parsePlan(x.nita) : null, kitos: x.kitos ? parsePlan(x.kitos) : null })
+      }),
+    [],
+  )
+  return plans
+}
+export function saveTrainingPlan(me: PersonId, plan: TrainingPlan, onError: (m: string) => void) {
+  setDoc(trainingDoc, { [me]: plan }, { merge: true }).catch((e: Error) => onError(e.message))
+}

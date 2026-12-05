@@ -2,6 +2,7 @@
 
 import type { PersonId } from './types'
 import { exerciseKey, findExercise } from './exercises.ts'
+import { DEFAULT_PLAN, sessionToday, type TrainingPlan } from './training.ts'
 
 export type MuscleGroup = 'pecho' | 'espalda' | 'pierna' | 'gluteo' | 'hombro' | 'biceps' | 'triceps' | 'core' | 'cardio' | 'otro'
 
@@ -336,12 +337,16 @@ export function groupsThisWeek(workouts: Workout[], date: string): Map<MuscleGro
   return out
 }
 
-/** La rutina que toca hoy (si hay y aún no se ha entrenado hoy). */
-export function routineForToday(routines: Routine[], workouts: Workout[], owner: PersonId, date: string): Routine | null {
-  if (workouts.some((w) => w.owner === owner && w.date === date)) return null
-  const dow = parse(date).getDay()
-  return routines.find((r) => r.owner === owner && r.days.includes(dow)) ?? null
+/**
+ * Lo que toca hoy (null si no es día de gimnasio o ya se ha entrenado hoy): con plan, sus días alternando
+ * las rutinas; sin plan, solo las rutinas con ese día fijo. `routine` puede ser null (día de gimnasio sin rutinas).
+ */
+export function todayGym(routines: Routine[], workouts: Workout[], owner: PersonId, date: string, plan: TrainingPlan | null = null): { routine: Routine | null } | null {
+  const s = sessionToday(plan ?? { ...DEFAULT_PLAN, days: [] }, routines, workouts, owner, date)
+  return s ? { routine: routines.find((r) => r.id === s.routine?.id) ?? null } : null
 }
+export const routineForToday = (routines: Routine[], workouts: Workout[], owner: PersonId, date: string, plan: TrainingPlan | null = null) =>
+  todayGym(routines, workouts, owner, date, plan)?.routine ?? null
 
 /** Grupos que trabaja una rutina, en orden. */
 export const routineGroups = (r: Pick<Routine, 'exercises'>) => [...new Set(r.exercises.map((e) => e.group))]

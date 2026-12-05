@@ -3,6 +3,7 @@
 
 import { nextRenewal, type Period } from './due.ts'
 import { nextDue, type CareItem } from './pet.ts'
+import { plannedSessions, type RoutineLite, type TrainingPlan, type WorkoutLite } from './training.ts'
 import type { PersonId } from './types'
 
 export type TimelineArea = 'hogar' | 'bienestar' | 'nosotros'
@@ -28,6 +29,12 @@ export interface TimelineSources {
   /** Solo los de quien mira (son privados). */
   health: { id: string; title: string; kind: string; date: string | null; next: string | null }[]
   capsules: { id: string; from: PersonId; to: string; openAt: string; title: string }[]
+  /** Entrenos: los días previstos de quien mira y lo entrenado por los dos. */
+  training?: {
+    plan: TrainingPlan | null
+    routines: RoutineLite[]
+    workouts: (WorkoutLite & { id: string; name: string; duration: number | null })[]
+  }
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -97,6 +104,18 @@ export function timelineItems(src: TimelineSources, me: PersonId, from: string, 
   for (const c of src.capsules) {
     if (c.from === me) push({ date: c.openAt, emoji: '📬', title: `Se abre tu carta${c.title ? `: ${c.title}` : ''}`, detail: 'Cápsula del tiempo', area: 'nosotros', section: 'capsula', key: `cap-${c.id}` })
     else if (c.to === me || c.to === 'both') push({ date: c.openAt, emoji: '💌', title: `Carta de ${NAME[c.from]}`, detail: 'Ya se puede abrir', area: 'nosotros', section: 'capsula', key: `cap-${c.id}` })
+  }
+
+  if (src.training) {
+    const t = src.training
+    if (t.plan)
+      for (const s of plannedSessions(t.plan, t.routines, t.workouts, me, from, to, t0))
+        push({ date: s.date, emoji: '🏋️', title: s.routine ? `Gimnasio: ${s.routine.name}` : 'Gimnasio', detail: 'Toca entrenar', area: 'bienestar', section: 'entrenos', key: `gym-${s.date}` })
+    for (const w of t.workouts) {
+      if (w.date > t0) continue
+      const who = w.owner === me ? '' : `${NAME[w.owner]}: `
+      push({ date: w.date, emoji: '💪', title: `${who}${w.name || 'Entreno'}`, detail: w.duration ? `Entreno · ${w.duration} min` : 'Entreno', area: 'bienestar', section: 'entrenos', key: `workout-${w.id}` })
+    }
   }
 
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'es'))

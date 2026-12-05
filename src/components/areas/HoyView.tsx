@@ -1,6 +1,6 @@
 import { useCouple } from '../../hooks/useCouple'
-import { useRoutines, useWorkouts } from '../../hooks/useFitness'
-import { GROUPS, routineForToday, routineGroups, ymd } from '../../lib/fitness'
+import { useRoutines, useTrainingPlans, useWorkouts } from '../../hooks/useFitness'
+import { GROUPS, routineGroups, todayGym, ymd } from '../../lib/fitness'
 import { useTrips } from '../trips/TripsView'
 import { useTimeline } from '../../hooks/useTimeline'
 import { useCapsules } from '../us/UsViews'
@@ -54,7 +54,8 @@ export function HoyView({ plans, me, onOpen, onToast, go }: { plans: Plan[]; me:
   const anniv = since ? nextAnniversary(since, now) : null
   const { routines } = useRoutines()
   const { workouts } = useWorkouts()
-  const gym = routineForToday(routines, workouts, me, ymd(now))
+  const gymPlan = useTrainingPlans()[me]
+  const gym = todayGym(routines, workouts, me, ymd(now), gymPlan)
   const timeline = useTimeline(me)
   const ymdT = (t: number) => ymd(new Date(t))
   const weekExtra = timeline.filter((i) => i.date >= ymdT(tomorrow) && i.date < ymdT(weekEnd) && !(i.section === 'viajes' && i.detail.startsWith('Día ')))
@@ -73,7 +74,7 @@ export function HoyView({ plans, me, onOpen, onToast, go }: { plans: Plan[]; me:
       text: tripStatus(trip, now) === 'now' ? '¡Estáis de viaje! Reservas y notas' : tripDays === 0 ? '¡Hoy salís!' : `En ${tripDays} ${tripDays === 1 ? 'día' : 'días'} · ¿maleta?`,
       on: () => go('nosotros', 'viajes'),
     },
-    gym && { key: 'gym', emoji: GROUPS[routineGroups(gym)[0] ?? 'otro'].emoji, title: 'Hoy toca', text: gym.name, on: () => go('bienestar', 'entrenos') },
+    gym && { key: 'gym', emoji: gym.routine ? GROUPS[routineGroups(gym.routine)[0] ?? 'otro'].emoji : '🏋️', title: 'Hoy toca gimnasio', text: gym.routine?.name ?? '¡A entrenar!', on: () => go('bienestar', 'entrenos') },
     pending.length > 0 && {
       key: 'compra',
       emoji: '🛒',

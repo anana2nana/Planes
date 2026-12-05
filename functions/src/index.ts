@@ -14,6 +14,7 @@ import { BBS_PEOPLE, addedPushes as bbsAddedPushes, endingPushes as bbsEndingPus
 import { ECB_EURIBOR_URL, parseEcbCsv } from './euribor.js'
 import { chorePushes, giftPushes, homePushes, petPushes, type GiftLite, capsulePushes, healthPushes, paperPushes, subPushes, upkeepPushes, type UpkeepLite } from './homeAlerts.js'
 import { buildIcs, feedPlans, type IcsPlan } from './ics.js'
+import { parsePlan, todayLine, trainingPushes, type RoutineLite, type TrainingPlan, type Who as TrainWho, type WorkoutLite } from './training.js'
 import type { CareItem } from './pet.js'
 import { parseProductPage, priceDropped } from './products.js'
 import { mercadonaCategoryIds, packRows, parseAhorramas, parseMercadonaCategory, type ShopProduct } from './shops.js'
@@ -244,12 +245,31 @@ export const dailyDigest = onSchedule({ schedule: '0 * * * *', timeZone: 'Europe
   const meals = (await db.collection('meals').where('date', '==', todayKey).get()).docs.map((d) => d.data() as MealLite)
   const memories = (await db.collection('memories').where('md', '==', todayKey.slice(5)).get()).docs.map((d) => ({ title: String(d.get('title') ?? ''), date: String(d.get('date') ?? '') }))
   const remember = onThisDayLine(memories, now)
+  const training = await loadTraining(30)
   for (const person of people) {
-    const extra = [special, remember, mealLine(meals, person)].filter(Boolean).join('\n') || null
+    const gym = todayLine(training.plans[person], training.routines, training.workouts, person, todayKey)
+    const extra = [special, remember, mealLine(meals, person), gym].filter(Boolean).join('\n') || null
     const push = digestPush(person, plans, now.getTime(), extra)
     if (push) await send(push)
   }
 })
+
+// ─── Plan de entreno (config/training, routines, workouts) ───
+
+/** Planes de cada uno, rutinas y entrenos de los últimos `days` días (para la racha hacen falta semanas). */
+async function loadTraining(days: number) {
+  const t = new Date()
+  const since = ymdOf(new Date(t.getFullYear(), t.getMonth(), t.getDate() - days))
+  const [cfg, rs, ws] = await Promise.all([db.doc('config/training').get(), db.collection('routines').get(), db.collection('workouts').where('date', '>=', since).get()])
+  const who = (v: unknown): TrainWho => (v === 'kitos' ? 'kitos' : 'nita')
+  const plans: Record<TrainWho, TrainingPlan | null> = {
+    nita: cfg.get('nita') ? parsePlan(cfg.get('nita')) : null,
+    kitos: cfg.get('kitos') ? parsePlan(cfg.get('kitos')) : null,
+  }
+  const routines: RoutineLite[] = rs.docs.map((d) => ({ id: d.id, owner: who(d.get('owner')), name: String(d.get('name') ?? ''), days: Array.isArray(d.get('days')) ? d.get('days').filter((x: unknown) => typeof x === 'number') : [] }))
+  const workouts: WorkoutLite[] = ws.docs.map((d) => ({ owner: who(d.get('owner')), date: String(d.get('date') ?? ''), routineId: typeof d.get('routineId') === 'string' ? d.get('routineId') : null }))
+  return { plans, routines, workouts }
+}
 
 // ─── Avisos de la casa (cooperativa) ───────────────────────────────────────
 
@@ -367,6 +387,12 @@ export const homeReminders = onSchedule({ schedule: '0 20 * * *', timeZone: 'Eur
     const seen = new Set(logsSnap.docs.map((d) => d.id))
     for (const d of older) if (!seen.has(d.id)) logs.push({ choreId: String(d.get('choreId') ?? ''), by: d.get('by') === 'kitos' ? 'kitos' : 'nita', date: String(d.get('date') ?? ''), points: Number(d.get('points')) || 1 })
     for (const push of chorePushes(chores, logs, prefs, t)) await send(push)
+  }
+
+  // Entrenos: «mañana toca gimnasio» y, los domingos, cómo ha ido la semana (con la racha).
+  {
+    const training = await loadTraining(730)
+    for (const push of trainingPushes(training.plans, training.routines, training.workouts, new Date())) await send({ ...push, kind: 'reminder' })
   }
 
   // Domingo: ¿está hecho el menú de la semana que viene?

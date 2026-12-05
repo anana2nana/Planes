@@ -12,8 +12,9 @@ import { TrainingView } from '../fitness/TrainingView'
 import { HealthView, upcomingDate, useHealth } from '../health/HealthView'
 import { isMedical } from '../../lib/medical'
 import type { Plan } from '../../lib/types'
-import { useBodyLogs, useRoutines, useWorkouts } from '../../hooks/useFitness'
-import { routineForToday, streak, weightTrend } from '../../lib/fitness'
+import { useBodyLogs, useRoutines, useTrainingPlans, useWorkouts } from '../../hooks/useFitness'
+import { todayGym, weightTrend } from '../../lib/fitness'
+import { goalStreak, weekCount } from '../../lib/training'
 import { RecipesView } from '../food/RecipesView'
 import { RoutesView } from '../routes/RoutesView'
 import { routeTotals, useRoutes } from '../routes/useRoutes'
@@ -54,8 +55,10 @@ function BienestarHub({ me, onOpen, plans }: { me: PersonId; onOpen: (s: Bienest
   const { routines } = useRoutines()
   const { workouts } = useWorkouts()
   const mine = workouts.filter((w) => w.owner === me)
-  const toca = routineForToday(routines, workouts, me, today)
-  const st = streak(mine, today)
+  const plan = useTrainingPlans()[me]
+  const toca = todayGym(routines, workouts, me, today, plan)
+  const goal = plan?.goal ?? 0
+  const st = { thisWeek: weekCount(workouts, me, today), weeks: goalStreak(workouts, me, today, goal) }
   const { logs } = useBodyLogs(me)
   const trend = weightTrend(logs, today)
   const { items: health } = useHealth(me)
@@ -115,16 +118,23 @@ function BienestarHub({ me, onOpen, plans }: { me: PersonId; onOpen: (s: Bienest
         <AreaTitle>Salud</AreaTitle>
         <div className="grid grid-cols-2 gap-3">
           <Tile emoji="🏋️" title="Entrenos" onClick={() => onOpen('entrenos')} muted={mine.length === 0 && !routines.some((r) => r.owner === me)}>
-            {toca ? (
+            {toca && (
               <span className="block">
-                Hoy toca: <b className="text-ink">{toca.name}</b>
+                Hoy toca: <b className="text-ink">{toca.routine?.name ?? 'gimnasio'}</b>
               </span>
-            ) : mine.length === 0 ? (
+            )}
+            {mine.length === 0 && !toca ? (
               'Rutinas, series y kilos (con tu última marca)'
-            ) : (
+            ) : goal > 0 ? (
               <span className="block">
-                {st.thisWeek} {st.thisWeek === 1 ? 'entreno' : 'entrenos'} esta semana
+                {st.thisWeek} de {goal} esta semana{st.thisWeek >= goal ? ' ✅' : ''}
               </span>
+            ) : (
+              !toca && (
+                <span className="block">
+                  {st.thisWeek} {st.thisWeek === 1 ? 'día' : 'días'} esta semana
+                </span>
+              )
             )}
             {st.weeks > 1 && <span className="block">🔥 {st.weeks} semanas seguidas</span>}
           </Tile>

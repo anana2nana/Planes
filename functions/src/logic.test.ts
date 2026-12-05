@@ -632,3 +632,9 @@ test('bbs: lo que apunta María avisa a Nita y a Kitos; lo que se acaba, a los t
   assert.equal(r.step, '2')
   assert.deepEqual(r.pushes.map((p) => p.to), ['nita', 'kitos', 'maria'])
 })
+
+test('training.ts es la misma copia que la de la app', () => {
+  const here = fileURLToPath(new URL('../src/training.ts', import.meta.url))
+  const app = fileURLToPath(new URL('../../src/lib/training.ts', import.meta.url))
+  assert.equal(readFileSync(here, 'utf8'), readFileSync(app, 'utf8'))
+})
