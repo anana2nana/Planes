@@ -14,6 +14,7 @@ import { BBS_PEOPLE, addedPushes as bbsAddedPushes, endingPushes as bbsEndingPus
 import { ECB_EURIBOR_URL, parseEcbCsv } from './euribor.js'
 import { chorePushes, giftPushes, homePushes, petPushes, type GiftLite, capsulePushes, healthPushes, paperPushes, subPushes, upkeepPushes, type UpkeepLite } from './homeAlerts.js'
 import { buildIcs, feedPlans, type IcsPlan } from './ics.js'
+import { challengePushes, parseChallenge, type ChallengeWorkout } from './challenges.js'
 import { parsePlan, todayLine, trainingPushes, type RoutineLite, type TrainingPlan, type Who as TrainWho, type WorkoutLite } from './training.js'
 import type { CareItem } from './pet.js'
 import { parseProductPage, priceDropped } from './products.js'
@@ -393,6 +394,22 @@ export const homeReminders = onSchedule({ schedule: '0 20 * * *', timeZone: 'Eur
   {
     const training = await loadTraining(730)
     for (const push of trainingPushes(training.plans, training.routines, training.workouts, new Date())) await send({ ...push, kind: 'reminder' })
+  }
+
+  // Retos de entreno: el día después de acabar, cómo ha quedado (a los que participan).
+  {
+    const t = new Date()
+    const yesterday = ymdOf(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1))
+    const cs = (await db.collection('challenges').where('to', '==', yesterday).get()).docs.map((d) => parseChallenge(d.id, d.data()))
+    if (cs.length) {
+      const from = cs.reduce((a, c) => (c.from < a ? c.from : a), yesterday)
+      const ws: ChallengeWorkout[] = (await db.collection('workouts').where('date', '>=', from).get()).docs.map((d) => {
+        const x = d.data()
+        return { owner: x.owner === 'kitos' ? 'kitos' : 'nita', date: String(x.date ?? ''), duration: typeof x.duration === 'number' ? x.duration : null, with: x.with === 'nita' || x.with === 'kitos' ? x.with : null, entries: Array.isArray(x.entries) ? x.entries : [] }
+      })
+      // María aún no tiene Entrenos ni avisos en Nitakitos: de momento, solo a la pareja.
+      for (const push of challengePushes(cs, ws, t)) if (push.to !== 'maria') await send({ ...push, to: push.to, kind: 'reminder' })
+    }
   }
 
   // Domingo: ¿está hecho el menú de la semana que viene?

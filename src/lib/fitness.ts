@@ -63,6 +63,10 @@ export interface Workout {
   notes: string
   /** Minutos que duró (del cronómetro). */
   duration: number | null
+  /** Hecho en semana de descarga (más suave): no cuenta como «la última vez» para los kilos de la siguiente. */
+  deload?: boolean
+  /** Entrenando juntos: con quién. */
+  with?: PersonId | null
 }
 export interface RoutineExercise {
   name: string
@@ -181,15 +185,36 @@ export function isRecord(workouts: Workout[], w: Workout, e: Entry): boolean {
 }
 
 /** Un entreno nuevo a partir de una rutina, con los kilos y repeticiones de la última vez. */
-export function startFromRoutine(routine: Pick<Routine, 'id' | 'name' | 'exercises'> & { rest?: number | null } | null, owner: PersonId, date: string, history: Workout[]): Omit<Workout, 'id'> {
+export function startFromRoutine(
+  routine: (Pick<Routine, 'id' | 'name' | 'exercises'> & { rest?: number | null }) | null,
+  owner: PersonId,
+  date: string,
+  history: Workout[],
+  deload = false,
+): Omit<Workout, 'id'> {
+  const entries = (routine?.exercises ?? []).map((x) => newEntry(x.name, x.group, history, x.sets, x.reps, { ...x, rest: routine?.rest ?? null }))
   return {
     owner,
     date,
     routineId: routine?.id ?? null,
     name: routine?.name ?? 'Entreno libre',
-    entries: (routine?.exercises ?? []).map((x) => newEntry(x.name, x.group, history, x.sets, x.reps, { ...x, rest: routine?.rest ?? null })),
+    entries: deload ? entries.map(deloadEntry) : entries,
     notes: '',
     duration: null,
+    deload,
+    with: null,
+  }
+}
+
+/** Versión suave para la semana de descarga: ~60 % del peso (redondeado al salto) y una serie menos; cardio, un poco menos. */
+export function deloadEntry(e: Entry): Entry {
+  if (e.group === 'cardio') return { ...e, minutes: e.minutes ? Math.max(5, Math.round(e.minutes * 0.7)) : e.minutes, incline: e.incline ? Math.round(e.incline * 0.6 * 2) / 2 : (e.incline ?? null) }
+  const work = e.sets.filter((x) => !x.warmup)
+  const keep = Math.max(1, work.length - 1)
+  const step = kgStep(e.name) || 2.5
+  return {
+    ...e,
+    sets: work.slice(0, keep).map((x) => ({ ...x, kg: x.kg ? Math.max(step, Math.floor((x.kg * 0.6) / step + 1e-9) * step) : x.kg, done: false })),
   }
 }
 
@@ -203,7 +228,8 @@ export interface EntryOptions {
 
 /** Un ejercicio para el entreno: series prellenadas con lo de la última vez (o, la primera vez, con los kilos de la rutina). */
 export function newEntry(name: string, group: MuscleGroup, history: Workout[], sets = 3, reps = 10, opts: EntryOptions = {}): Entry {
-  const last = lastTime(history, name)?.entry
+  // Lo de la semana de descarga no cuenta: la siguiente vuelve a los kilos de antes.
+  const last = lastTime(history.filter((w) => !w.deload), name)?.entry
   const base = { name, group, effort: null, rest: opts.rest ?? null, timed: !!(opts.timed ?? findExercise(name)?.measure === 'time') }
   if (group === 'cardio') {
     return {

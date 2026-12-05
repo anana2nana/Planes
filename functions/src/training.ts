@@ -14,8 +14,14 @@ export interface TrainingPlan {
   rotation: string[]
   /** Avisos: la víspera («mañana toca»), en el resumen de la mañana y el resumen del domingo. */
   remind: boolean
+  /** Semana de descarga (más suave) cada N semanas: 0 = nunca. La última semana de cada bloque. */
+  deloadEvery: number
+  /** Lunes desde el que se cuentan los bloques. */
+  deloadFrom: string | null
+  /** Lunes de una semana de descarga puesta a mano («esta semana, suave»). */
+  deloadWeek: string | null
 }
-export const DEFAULT_PLAN: TrainingPlan = { days: [], goal: 2, rotation: [], remind: true }
+export const DEFAULT_PLAN: TrainingPlan = { days: [], goal: 2, rotation: [], remind: true, deloadEvery: 0, deloadFrom: null, deloadWeek: null }
 
 export interface RoutineLite {
   id: string
@@ -52,7 +58,34 @@ export function parsePlan(x: unknown): TrainingPlan {
   const days = Array.isArray(o.days) ? [...new Set(o.days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : []
   const goal = typeof o.goal === 'number' && o.goal >= 0 && o.goal <= 7 ? Math.round(o.goal) : DEFAULT_PLAN.goal
   const rotation = Array.isArray(o.rotation) ? o.rotation.filter((r): r is string => typeof r === 'string') : []
-  return { days, goal, rotation, remind: o.remind !== false }
+  const date = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null)
+  const deloadEvery = typeof o.deloadEvery === 'number' && o.deloadEvery >= 2 && o.deloadEvery <= 12 ? Math.round(o.deloadEvery) : 0
+  return { days, goal, rotation, remind: o.remind !== false, deloadEvery, deloadFrom: date(o.deloadFrom), deloadWeek: date(o.deloadWeek) }
+}
+
+/** ¿La semana de `date` es de descarga? (puesta a mano, o la última de cada bloque de `deloadEvery` semanas). */
+export function isDeloadWeek(plan: TrainingPlan | null, date: string): boolean {
+  if (!plan) return false
+  const mon = mondayOf(date)
+  if (plan.deloadWeek === mon) return true
+  if (!plan.deloadEvery || !plan.deloadFrom) return false
+  const from = mondayOf(plan.deloadFrom)
+  if (mon < from) return false
+  const weeks = Math.round((parse(mon).getTime() - parse(from).getTime()) / (7 * 86_400_000))
+  return weeks % plan.deloadEvery === plan.deloadEvery - 1
+}
+
+/** La próxima semana de descarga desde la de `date` (incluida), como lunes; null si no hay. */
+export function nextDeload(plan: TrainingPlan | null, date: string): string | null {
+  if (!plan) return null
+  for (let i = 0, d = mondayOf(date); i < 26; i++, d = addDays(d, 7)) if (isDeloadWeek(plan, d)) return d
+  return null
+}
+
+/** «Esta semana, descarga»: la pone a mano y los bloques vuelven a contar desde la siguiente. */
+export function deloadNow(plan: TrainingPlan, date: string): TrainingPlan {
+  const mon = mondayOf(date)
+  return { ...plan, deloadWeek: mon, deloadFrom: plan.deloadEvery ? addDays(mon, 7) : plan.deloadFrom }
 }
 
 /** Las rutinas que va alternando, en orden. */
@@ -147,7 +180,7 @@ const entrenos = (n: number) => `${n} ${n === 1 ? 'entreno' : 'entrenos'}`
 export function todayLine(plan: TrainingPlan | null, routines: RoutineLite[], workouts: WorkoutLite[], owner: Who, today: string): string | null {
   if (!plan || !plan.remind) return null
   const s = sessionToday(plan, routines, workouts, owner, today)
-  return s ? `🏋️ Hoy toca gimnasio${s.routine ? `: ${s.routine.name}` : ''}` : null
+  return s ? `🏋️ Hoy toca gimnasio${s.routine ? `: ${s.routine.name}` : ''}${isDeloadWeek(plan, today) ? ' (descarga: suave 🌿)' : ''}` : null
 }
 
 /**
@@ -173,13 +206,15 @@ export function trainingPushes(plans: Record<Who, TrainingPlan | null>, routines
         : done > 0
           ? 'La semana que viene, a por ello 💪'
           : 'Esta semana no ha habido gimnasio. ¡La que viene sí! 💪'
-      out.push({ to: who, title, body, tag: 'training-week' })
+      const next = isDeloadWeek(plan, tomorrow) ? '\n🌿 La semana que viene es de descarga: mismos ejercicios, más suave.' : ''
+      out.push({ to: who, title, body: body + next, tag: 'training-week' })
     }
     // Mañana empieza otra semana: no se mezcla con el resumen.
     const s = sessionToday(plan, routines, workouts, who, tomorrow)
     if (s) {
       const left = now.getDay() === 0 ? '' : plan.goal > 0 ? ` · llevas ${done} de ${plan.goal} esta semana` : ''
-      out.push({ to: who, title: '🏋️ Mañana toca gimnasio', body: `${s.routine ? s.routine.name : 'Tu entreno'}${left}`, tag: 'training-tomorrow' })
+      const soft = isDeloadWeek(plan, tomorrow) ? '\n🌿 Semana de descarga: hoy suave' : ''
+      out.push({ to: who, title: '🏋️ Mañana toca gimnasio', body: `${s.routine ? s.routine.name : 'Tu entreno'}${left}${soft}`, tag: 'training-tomorrow' })
     }
   }
   return out

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { deleteWorkout, saveWorkout } from '../../hooks/useFitness'
 import { useLayer } from '../../hooks/useLayer'
 import { beep, useWakeLock } from '../../hooks/useWakeLock'
-import { GROUPS, bestSet, kgStep, lastTime, newEntry, platesPerSide, suggestNext, summarize, warmupKg, ymd, type Effort, type Entry, type Workout } from '../../lib/fitness'
+import { GROUPS, bestSet, deloadEntry, kgStep, lastTime, newEntry, platesPerSide, suggestNext, summarize, warmupKg, ymd, type Effort, type Entry, type Workout } from '../../lib/fitness'
 import { findExercise } from '../../lib/exercises'
 import { clock } from '../../lib/recipe'
+import { PEOPLE } from '../../lib/people'
 import type { PersonId } from '../../lib/types'
 import { BottomSheet } from '../BottomSheet'
 import { CloseIcon, PlusIcon, TrashIcon } from '../Icons'
@@ -24,6 +25,11 @@ const shortFmt = new Intl.DateTimeFormat('es-ES', {
 const parse = (s: string) => {
   const [y, m, d] = s.split('-').map(Number)
   return new Date(y, m - 1, d)
+}
+/** El día siguiente (para que «la última vez» de la pareja incluya lo que ha hecho hoy). */
+const addDay = (s: string) => {
+  const d = parse(s)
+  return ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1))
 }
 
 // ─── Entreno a medias (en este móvil): si se cierra la app, se sigue donde estaba ───
@@ -93,6 +99,28 @@ export function WorkoutLogger({
   const [confirm, setConfirm] = useState<'discard' | 'delete' | null>(null)
   const beeped = useRef(false)
   const mine = history.filter((x) => x.owner === w.owner && x.id !== w.id)
+  // Para la progresión solo cuentan los entrenos normales (la descarga es más suave a propósito).
+  const real = mine.filter((x) => !x.deload)
+  const partner: PersonId = w.owner === 'nita' ? 'kitos' : 'nita'
+  const theirs = history.filter((x) => x.owner === partner)
+  // Los minutos de cardio vienen ya puestos: lo que cuenta como «empezado» son las series marcadas.
+  const started = w.entries.some((e) => e.sets.some((s) => s.done))
+  const toggleDeload = () =>
+    setW((x) => ({
+      ...x,
+      deload: !x.deload,
+      entries: x.deload
+        ? x.entries.map((e) =>
+            newEntry(e.name, e.group, mine, e.sets.filter((s) => !s.warmup).length + 1, e.targetReps ?? e.sets[0]?.reps ?? 10, {
+              timed: e.timed,
+              rest: e.rest,
+              // Deshacer lo suave del cardio (si no hay «última vez» de la que tirar).
+              minutes: e.minutes ? Math.round(e.minutes / 0.7) : null,
+              incline: e.incline ? Math.round((e.incline / 0.6) * 2) / 2 : null,
+            }),
+          )
+        : x.entries.map(deloadEntry),
+    }))
 
   useEffect(() => {
     if (startedAt !== null) writeLive(me, { workout: w, startedAt })
@@ -182,12 +210,37 @@ export function WorkoutLogger({
             className="h-11 rounded-xl border border-stone-200 bg-surface px-3 font-semibold"
           />
         )}
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            onClick={() => setW({ ...w, with: w.with ? null : partner })}
+            aria-pressed={!!w.with}
+            className={`rounded-full px-3 py-1.5 text-xs font-bold ${w.with ? `${PEOPLE[partner].soft} text-ink ring-2 ring-current` : 'bg-surface text-muted shadow-sm'}`}
+          >
+            👫 {w.with ? `Con ${PEOPLE[partner].name}` : `¿Con ${PEOPLE[partner].name}?`}
+          </button>
+          {(!started || w.deload) && (
+            <button
+              onClick={started ? () => setW({ ...w, deload: false }) : toggleDeload}
+              aria-pressed={!!w.deload}
+              className={`rounded-full px-3 py-1.5 text-xs font-bold ${w.deload ? 'bg-emerald-50 text-emerald-700 ring-2 ring-emerald-600' : 'bg-surface text-muted shadow-sm'}`}
+            >
+              🌿 {w.deload ? 'Descarga' : '¿Hoy suave?'}
+            </button>
+          )}
+        </div>
+        {w.deload && (
+          <p className="rounded-2xl bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+            <b>🌿 Semana de descarga:</b> mismos ejercicios con un 60 % del peso y una serie menos. Sirve para recuperar y volver más fuerte; la semana que viene vuelves a tus kilos.
+          </p>
+        )}
         {w.entries.length === 0 && <p className="rounded-3xl bg-surface p-5 text-center text-sm text-muted">Añade el primer ejercicio 👇</p>}
         {w.entries.map((e, i) => (
           <EntryCard
             key={`${e.name}-${i}`}
             entry={e}
             last={lastTime(mine, e.name, live ? undefined : w.date)}
+            progressFrom={w.deload ? null : lastTime(real, e.name, live ? undefined : w.date)}
+            partner={w.with ? { name: PEOPLE[partner].name, last: lastTime(theirs, e.name, live ? undefined : addDay(w.date)) } : null}
             best={e.group === 'cardio' ? null : bestSet(mine, e.name)}
             onChange={(x) => setEntry(i, x)}
             onToggle={(k) => toggleSet(i, k)}
@@ -371,6 +424,8 @@ const kgFmt = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 
 function EntryCard({
   entry,
   last,
+  progressFrom,
+  partner,
   best,
   onChange,
   onToggle,
@@ -379,6 +434,10 @@ function EntryCard({
 }: {
   entry: Entry
   last: { date: string; entry: Entry } | null
+  /** Con qué se calcula «hoy prueba…» (null en la descarga: no se sube). */
+  progressFrom: { date: string; entry: Entry } | null
+  /** Entrenando juntos: lo que hizo la pareja la última vez. */
+  partner: { name: string; last: { date: string; entry: Entry } | null } | null
   best: { kg: number; reps: number } | null
   onChange: (e: Entry) => void
   onToggle: (k: number) => void
@@ -392,9 +451,9 @@ function EntryCard({
   const started = entry.sets.some((s) => s.done)
   const allDone = work.length > 0 && work.every((s) => s.done)
   const equipment = findExercise(entry.name)?.equipment
-  const lastTop = last ? Math.max(0, ...last.entry.sets.filter((s) => !s.warmup).map((s) => s.kg ?? 0)) : 0
+  const lastTop = progressFrom ? Math.max(0, ...progressFrom.entry.sets.filter((s) => !s.warmup).map((s) => s.kg ?? 0)) : 0
   const step = kgStep(entry.name, lastTop || null)
-  const sug = cardio || started ? null : suggestNext(last?.entry ?? null, entry.targetReps ?? null, step)
+  const sug = cardio || started ? null : suggestNext(progressFrom?.entry ?? null, entry.targetReps ?? null, step)
   // Ya está puesto lo que sugiere (p. ej. «mantén»: los kilos de la última vez ya vienen escritos).
   const applied =
     !!sug && work.every((s, i) => (sug.kind !== 'up' || s.kg === (sug.kgs[i] ?? sug.kgs[sug.kgs.length - 1])) && (sug.reps === null || s.reps === sug.reps))
@@ -437,6 +496,11 @@ function EntryCard({
             )}
             {best && !record && ` · Mejor: ${kgFmt(best.kg)} kg × ${best.reps}`}
           </p>
+          {partner?.last && (
+            <p className="text-xs text-muted">
+              👫 {partner.name} ({shortFmt.format(parse(partner.last.date))}): <b className="text-ink">{summarize(partner.last.entry)}</b>
+            </p>
+          )}
           {record && <p className="mt-0.5 text-xs font-bold text-amber-700">🏆 ¡Nueva marca! (antes {kgFmt(best!.kg)} kg)</p>}
         </div>
         {onSwap && (

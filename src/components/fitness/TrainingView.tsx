@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { saveRoutine, saveTrainingPlan, useRoutines, useTrainingPlans, useWorkouts } from '../../hooks/useFitness'
-import { DEFAULT_PLAN, goalStreak, plannedSessions, rotationOf, weekCount, type TrainingPlan } from '../../lib/training'
+import { DEFAULT_PLAN, deloadNow, goalStreak, isDeloadWeek, mondayOf, nextDeload, plannedSessions, rotationOf, weekCount, type TrainingPlan } from '../../lib/training'
 import { useSheetState } from '../../hooks/useSheetState'
 import {
   DAY_SHORT,
@@ -22,6 +22,7 @@ import type { PersonId } from '../../lib/types'
 import { Avatar } from '../Avatar'
 import { BottomSheet } from '../BottomSheet'
 import { PlusIcon } from '../Icons'
+import { ChallengesSection } from './Challenges'
 import { ExerciseLibrary } from './ExercisePicker'
 import { ProgressView } from './ProgressView'
 import { monthSummary } from '../../lib/progress'
@@ -78,6 +79,8 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   const st = { thisWeek: weekCount(all, whose, today), weeks: goalStreak(all, whose, today, goal) }
   const upcoming = plannedSessions(plan ?? { ...DEFAULT_PLAN, days: [] }, allRoutines, all, whose, today, addDaysStr(today, 13), today)
   const plannedDays = new Set(upcoming.map((u) => u.date))
+  const deload = isDeloadWeek(plan, today)
+  const partnerDays = new Set(all.filter((w) => w.owner === (whose === me ? partner : me)).map((w) => w.date))
   const monthRecords = useMemo(() => monthSummary(workouts, today.slice(0, 7)).records.length, [workouts, today])
 
   const start = (r: Routine | null) => {
@@ -88,6 +91,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
           me,
           today,
           all.filter((w) => w.owner === me),
+          isDeloadWeek(plans[me], today),
         ),
         startedAt: Date.now(),
       })
@@ -138,12 +142,19 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
             {st.weeks > 1 && ` · 🔥 ${st.weeks} semanas seguidas`}
           </span>
         </div>
+        {deload && <p className="mt-1 text-xs font-semibold text-emerald-700">🌿 Semana de descarga: mismos ejercicios, más suave</p>}
         <div className="mt-3 grid grid-cols-7 gap-1 text-center">
           {week.map((d) => {
             const ws = workouts.filter((w) => w.date === d)
             const gs = [...new Set(ws.flatMap((w) => w.entries.map((e) => e.group)))]
+            const together = ws.length > 0 && (partnerDays.has(d) || ws.some((w) => w.with))
             return (
-              <div key={d} className="flex flex-col items-center gap-1">
+              <div key={d} className="relative flex flex-col items-center gap-1">
+                {together && (
+                  <span className="absolute -right-0.5 bottom-0 text-[11px]" title="Juntos" aria-label="Juntos">
+                    👫
+                  </span>
+                )}
                 <span className={`text-[10px] font-bold ${d === today ? 'text-ink' : 'text-muted'}`}>{DAY_SHORT[parse(d).getDay()]}</span>
                 <span
                   className={`grid size-9 place-items-center rounded-full text-base ${ws.length ? `${PEOPLE[whose].solid} text-white` : plannedDays.has(d) ? 'border-2 border-dashed border-stone-300 text-sm opacity-80' : d === today ? 'ring-2 ring-stone-300' : 'bg-stone-100'}`}
@@ -185,6 +196,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-bold uppercase tracking-wider opacity-90">Hoy toca</span>
                 <span className="block truncate text-lg font-extrabold">{todayRoutine?.name ?? 'Gimnasio'}</span>
+                {deload && <span className="block text-xs font-semibold opacity-90">🌿 Descarga: 60 % del peso y una serie menos</span>}
               </span>
               <span className="rounded-full bg-white/25 px-3.5 py-2 text-sm font-bold">Empezar</span>
             </button>
@@ -264,6 +276,8 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
         </span>
       </button>
 
+      <ChallengesSection me={me} workouts={all} onError={onError} />
+
       {/* Historial */}
       <section className="space-y-2">
         <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-muted">Historial</h2>
@@ -281,6 +295,8 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
                     <span className="block truncate text-sm font-bold">
                       {w.name}
                       {w.entries.some((e) => isRecord(workouts, w, e)) && ' 🏆'}
+                      {w.deload && ' 🌿'}
+                      {w.with && ' 👫'}
                     </span>
                     <span className="block truncate text-xs text-muted">
                       {[...new Set(w.entries.map((e) => GROUPS[e.group].emoji))].join('')} {w.entries.length} {w.entries.length === 1 ? 'ejercicio' : 'ejercicios'}
@@ -367,6 +383,14 @@ function Templates({ me, onError, onDone }: { me: PersonId; onError: (m: string)
 }
 
 
+/** «🌿 Esta semana es de descarga» / «🌿 Próxima descarga: semana del 22 dic». */
+function deloadText(plan: TrainingPlan, today: string): string | null {
+  const next = nextDeload(plan, today)
+  if (!next) return null
+  return next === mondayOf(today) ? '🌿 Esta semana es de descarga (más suave)' : `🌿 Próxima descarga: semana del ${shortDay.format(parse(next))}`
+}
+const shortDay = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' })
+
 const FULL_DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const listText = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`)
 
@@ -413,6 +437,7 @@ function PlanCard({
         {plan.goal > 0 && ` · ${plan.goal} ${plan.goal === 1 ? 'vez' : 'veces'} por semana`}
         {!plan.remind && ' · sin avisos'}
       </span>
+      {deloadText(plan, today) && <span className="mt-0.5 block text-xs text-emerald-700">{deloadText(plan, today)}</span>}
       {upcoming.length > 0 && (
         <span className="mt-2 flex flex-wrap gap-1.5">
           {upcoming.map((u) => (
@@ -432,6 +457,7 @@ function PlanSheet({ me, plan, routines, onClose, onError }: { me: PersonId; pla
   const base = plan ?? DEFAULT_PLAN
   const mine = routines.filter((r) => r.owner === me).sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }))
   const [p, setP] = useState<TrainingPlan>(() => ({ ...base, rotation: rotationOf(base, routines, me).map((r) => r.id) }))
+  const today = ymd(new Date())
   const toggleDay = (d: number) => setP({ ...p, days: p.days.includes(d) ? p.days.filter((x) => x !== d) : [...p.days, d].sort() })
   const toggleRot = (id: string) => setP({ ...p, rotation: p.rotation.includes(id) ? p.rotation.filter((x) => x !== id) : [...p.rotation, id] })
   const save = () => {
@@ -514,6 +540,36 @@ function PlanSheet({ me, plan, routines, onClose, onError }: { me: PersonId; pla
             <span className="mt-1 block text-[11px] text-muted">Cada día de gimnasio toca la siguiente a la última que hiciste.</span>
           </div>
         )}
+
+        <div>
+          <span className="mb-1.5 block text-xs font-semibold text-muted">🌿 Semana de descarga</span>
+          <div className="flex flex-wrap gap-1.5">
+            {[0, 4, 5, 6, 8].map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={p.deloadEvery === n}
+                onClick={() => setP({ ...p, deloadEvery: n, deloadFrom: n ? (p.deloadFrom ?? mondayOf(today)) : p.deloadFrom })}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold ${p.deloadEvery === n ? 'bg-ink text-cream' : 'bg-stone-100'}`}
+              >
+                {n === 0 ? 'Nunca' : `Cada ${n} semanas`}
+              </button>
+            ))}
+          </div>
+          <span className="mt-1 block text-[11px] text-muted">
+            Una semana más suave (60 % del peso y una serie menos) para recuperar y volver con más fuerza. La última semana de cada bloque.
+            {deloadText(p, today) ? ` ${deloadText(p, today)}.` : ''}
+          </span>
+          {p.deloadWeek !== mondayOf(today) ? (
+            <button type="button" onClick={() => setP(deloadNow(p, today))} className="mt-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
+              🌿 Esta semana, suave
+            </button>
+          ) : (
+            <button type="button" onClick={() => setP({ ...p, deloadWeek: null })} className="mt-2 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-bold text-muted">
+              Quitar la descarga de esta semana
+            </button>
+          )}
+        </div>
 
         <label className="flex items-start gap-3 rounded-2xl bg-stone-50 p-3">
           <input type="checkbox" checked={p.remind} onChange={(e) => setP({ ...p, remind: e.target.checked })} className="mt-0.5 size-5 accent-[var(--color-both)]" />

@@ -4,6 +4,7 @@ import { db } from '../lib/firebase'
 import { GROUPS, type BodyLog, type Entry, type MuscleGroup, type Routine, type Workout } from '../lib/fitness'
 import type { PersonId } from '../lib/types'
 import { parsePlan, type TrainingPlan } from '../lib/training'
+import { parseChallenge, type Challenge } from '../lib/challenges'
 import { buildExercises, parseCustomExercise, type CustomExercise } from '../lib/exercises'
 
 const routines = collection(db, 'routines')
@@ -12,6 +13,7 @@ const bodyLogs = collection(db, 'bodyLogs')
 const exercises = collection(db, 'exercises')
 const favsDoc = doc(db, 'config', 'exerciseFavs')
 const trainingDoc = doc(db, 'config', 'training')
+const challenges = collection(db, 'challenges')
 
 const owner = (v: unknown): PersonId => (v === 'kitos' ? 'kitos' : 'nita')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -91,6 +93,8 @@ export function useWorkouts() {
       entries: arr(x.entries).map(parseEntry),
       notes: x.notes ?? '',
       duration: num(x.duration),
+      ...(x.deload === true ? { deload: true } : {}),
+      with: x.with === 'nita' || x.with === 'kitos' ? x.with : null,
     }),
   )
   return {
@@ -180,3 +184,13 @@ export function useTrainingPlans(): Record<PersonId, TrainingPlan | null> {
 export function saveTrainingPlan(me: PersonId, plan: TrainingPlan, onError: (m: string) => void) {
   setDoc(trainingDoc, { [me]: plan }, { merge: true }).catch((e: Error) => onError(e.message))
 }
+
+// ─── Retos entre vosotros (colección challenges): los ven todos; cada uno crea y borra los suyos ───
+
+export function useChallenges() {
+  const { list, loading } = useCollection(challenges, (id, x) => parseChallenge(id, x))
+  return { challenges: list.sort((a, b) => b.to.localeCompare(a.to)), loading }
+}
+export const saveChallenge = (c: Omit<Challenge, 'id'> & { id?: string }, onError: (m: string) => void) =>
+  save(challenges as typeof routines, c, onError)
+export const deleteChallenge = (id: string) => deleteDoc(doc(challenges, id))

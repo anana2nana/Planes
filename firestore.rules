@@ -242,6 +242,20 @@ service cloud.firestore {
         && request.resource.data.date is string && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && request.resource.data.entries is list && request.resource.data.entries.size() <= 40;
     }
+    // Retos de entreno: los ven los dos; cada uno crea, cambia y borra los suyos.
+    match /challenges/{challengeId} {
+      allow read: if isCouple();
+      allow delete: if isCouple() && resource.data.createdBy == me();
+      allow create, update: if isCouple()
+        && request.resource.data.createdBy == me()
+        && (resource == null || resource.data.createdBy == me())
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+        && request.resource.data.from is string && request.resource.data.from.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.to is string && request.resource.data.to.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.people is list && request.resource.data.people.size() <= 3
+        && (!('prize' in request.resource.data) || (request.resource.data.prize is string && request.resource.data.prize.size() <= 120));
+    }
     // Base de ejercicios: los vuestros y vuestras fotos de las máquinas (los favoritos van en config/exerciseFavs).
     match /exercises/{exerciseId} {
       allow read, delete: if isCouple();

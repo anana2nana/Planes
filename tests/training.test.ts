@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_PLAN, goalStreak, nextInRotation, parsePlan, plannedSessions, rotationOf, sessionToday, todayLine, trainingPushes, weekCount, type RoutineLite, type WorkoutLite } from '../src/lib/training.ts'
+import { DEFAULT_PLAN, deloadNow, goalStreak, isDeloadWeek, nextDeload, nextInRotation, parsePlan, plannedSessions, rotationOf, sessionToday, todayLine, trainingPushes, weekCount, type RoutineLite, type WorkoutLite } from '../src/lib/training.ts'
 
 // 2026-12-07 es lunes.
 const routines: RoutineLite[] = [
@@ -15,7 +15,7 @@ const w = (date: string, routineId: string | null = null, owner: 'nita' | 'kitos
 
 test('plan: valores raros se quedan en algo seguro', () => {
   assert.deepEqual(parsePlan(null), DEFAULT_PLAN)
-  assert.deepEqual(parsePlan({ days: [4, 1, 1, 9, 'x'], goal: 12, rotation: ['a', 3], remind: false }), { days: [1, 4], goal: 2, rotation: ['a'], remind: false })
+  assert.deepEqual(parsePlan({ days: [4, 1, 1, 9, 'x'], goal: 12, rotation: ['a', 3], remind: false }), { days: [1, 4], goal: 2, rotation: ['a'], remind: false, deloadEvery: 0, deloadFrom: null, deloadWeek: null })
 })
 
 test('rotación: los «Día…» en orden y se alterna desde el último hecho', () => {
@@ -72,4 +72,39 @@ test('avisos: mañana toca y resumen del domingo', () => {
   // Y el lunes toca Día 1 (sin «llevas…»: empieza otra semana).
   assert.deepEqual(s[1], { to: 'nita', title: '🏋️ Mañana toca gimnasio', body: 'Día 1 · Piernas y abdomen', tag: 'training-tomorrow' })
   assert.equal(trainingPushes({ nita: plan, kitos: null }, routines, [w('2026-12-08')], sun)[0].body, 'La semana que viene, a por ello 💪')
+})
+
+test('descarga: la última semana de cada bloque, o la puesta a mano', () => {
+  const p = { ...plan, deloadEvery: 4, deloadFrom: '2026-12-09' } // bloque desde el lunes 7
+  assert.equal(isDeloadWeek(p, '2026-12-07'), false)
+  assert.equal(isDeloadWeek(p, '2026-12-28'), true) // 4.ª semana
+  assert.equal(isDeloadWeek(p, '2027-01-03'), true) // domingo de esa semana
+  assert.equal(isDeloadWeek(p, '2027-01-04'), false)
+  assert.equal(isDeloadWeek(p, '2027-01-25'), true)
+  assert.equal(isDeloadWeek(p, '2026-11-30'), false) // antes de empezar
+  assert.equal(nextDeload(p, '2026-12-10'), '2026-12-28')
+  assert.equal(nextDeload({ ...plan }, '2026-12-10'), null)
+  assert.equal(isDeloadWeek(null, '2026-12-10'), false)
+  // «Esta semana, suave»: esta sí, y los bloques vuelven a contar desde la siguiente.
+  const q = deloadNow(p, '2026-12-16')
+  assert.equal(q.deloadWeek, '2026-12-14')
+  assert.equal(isDeloadWeek(q, '2026-12-16'), true)
+  assert.equal(isDeloadWeek(q, '2026-12-28'), false)
+  assert.equal(nextDeload(q, '2026-12-21'), '2027-01-11')
+  // Sin bloques, solo esa semana.
+  const r = deloadNow({ ...plan }, '2026-12-16')
+  assert.equal(r.deloadFrom, null)
+  assert.equal(isDeloadWeek(r, '2026-12-14'), true)
+  assert.equal(isDeloadWeek(r, '2026-12-21'), false)
+  assert.deepEqual(parsePlan({ deloadEvery: 4, deloadFrom: '2026-12-07', deloadWeek: 'x' }).deloadWeek, null)
+  assert.equal(parsePlan({ deloadEvery: 40 }).deloadEvery, 0)
+})
+
+test('descarga: avisos y resumen de la mañana', () => {
+  const p = { ...plan, deloadWeek: '2026-12-07' }
+  // Domingo 6 a las 20:00: mañana lunes toca y es semana de descarga.
+  const pushes = trainingPushes({ nita: p, kitos: null }, routines, [], new Date(2026, 11, 6, 20))
+  assert.match(pushes.find((x) => x.tag === 'training-tomorrow')!.body, /descarga/)
+  assert.match(todayLine(p, routines, [], 'nita', '2026-12-07')!, /descarga/)
+  assert.doesNotMatch(todayLine(plan, routines, [], 'nita', '2026-12-07')!, /descarga/)
 })

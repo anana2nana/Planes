@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   bestSet,
+  deloadEntry,
   doneSets,
   kgStep,
   kgsText,
@@ -231,4 +232,25 @@ test('registro: calentamiento, discos y series que cuentan', () => {
   const e = { name: 'Prensa', group: 'pierna' as const, sets: [{ kg: 10, reps: 10, done: true, warmup: true }, set(20, 12)], minutes: null, km: null }
   assert.equal(doneSets(e).length, 1)
   assert.equal(summarize(e), '1×12 · 20 kg')
+})
+
+test('descarga: 60 % del peso (al salto de la máquina), una serie menos; cardio más corto', () => {
+  const e = deloadEntry({ name: 'Press banca', group: 'pecho', sets: [{ kg: 5, reps: 10, done: false, warmup: true }, set(40, 10, true), set(42.5, 10), set(45, 8)], minutes: null, km: null })
+  assert.equal(e.sets.length, 2)
+  assert.ok(e.sets.every((s) => !s.done && !s.warmup))
+  assert.deepEqual(e.sets.map((s) => s.kg), [22.5, 25])
+  const one = deloadEntry({ name: 'Press banca', group: 'pecho', sets: [set(40, 10)], minutes: null, km: null })
+  assert.equal(one.sets.length, 1)
+  const c = deloadEntry({ name: 'Cinta', group: 'cardio', sets: [], minutes: 35, km: null, incline: 8 })
+  assert.equal(c.minutes, 25)
+  assert.equal(c.incline, 5)
+  const r = startFromRoutine({ id: 'r', name: 'Día 1', exercises: [{ name: 'Press banca', group: 'pecho', sets: 3, reps: 10 }] }, 'kitos', '2026-12-07', history, true)
+  assert.equal(r.deload, true)
+  assert.equal(r.entries[0].sets.length, 2)
+})
+
+test('descarga: la semana siguiente vuelve a los kilos de antes', () => {
+  const soft = { ...w('d', '2026-10-12', [press([set(25, 10), set(25, 10)])]), deload: true }
+  const e = newEntry('Press banca', 'pecho', [...history, soft], 3, 10)
+  assert.deepEqual(e.sets.map((s) => s.kg), [42.5, 45, 45])
 })
