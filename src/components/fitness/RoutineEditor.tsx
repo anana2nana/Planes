@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { deleteRoutine, saveRoutine } from '../../hooks/useFitness'
-import { DAY_SHORT, GROUPS, WEEK_ORDER, type Routine, type RoutineExercise } from '../../lib/fitness'
+import { DAY_SHORT, GROUPS, WEEK_ORDER, kgsText, parseKgs, type Routine, type RoutineExercise } from '../../lib/fitness'
+import type { Exercise } from '../../lib/exercises'
 import type { PersonId } from '../../lib/types'
 import { BottomSheet } from '../BottomSheet'
 import { ChevronIcon, PlusIcon, TrashIcon } from '../Icons'
@@ -12,7 +13,16 @@ export const emptyRoutine = (owner: PersonId): RoutineDraft => ({
   name: '',
   days: [],
   exercises: [],
+  rest: 60,
 })
+
+/** Un ejercicio recién elegido, con valores de partida según cómo se mide. */
+const fromExercise = (e: Pick<Exercise, 'name' | 'group' | 'measure'>): RoutineExercise =>
+  e.group === 'cardio' || e.measure === 'cardio'
+    ? { name: e.name, group: 'cardio', sets: 1, reps: 1, kgs: [], minutes: 10, incline: null, timed: false }
+    : { name: e.name, group: e.group, sets: 3, reps: e.measure === 'time' ? 30 : 12, kgs: [], minutes: null, incline: null, timed: e.measure === 'time' }
+
+const RESTS = [30, 45, 60, 90, 120]
 
 const small = 'h-9 w-12 rounded-lg border border-stone-200 bg-surface text-center font-bold outline-none focus:border-both'
 
@@ -88,74 +98,114 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
           </div>
         </div>
 
+        <div>
+          <span className="mb-1.5 block text-xs font-semibold text-muted">Descanso entre series</span>
+          <div className="flex flex-wrap gap-1.5">
+            {RESTS.map((r) => {
+              const on = (d.rest ?? 90) === r
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setD({ ...d, rest: r })}
+                  className={`h-9 rounded-full px-3.5 text-sm font-bold ${on ? 'bg-ink text-cream' : 'bg-stone-100'}`}
+                >
+                  {r < 60 ? `${r} s` : r % 60 ? `${Math.floor(r / 60)} min ${r % 60} s` : `${r / 60} min`}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
         <div className="space-y-2">
           <span className="block text-xs font-semibold text-muted">Ejercicios</span>
           {d.exercises.map((e, i) => (
-            <div key={`${e.name}-${i}`} className="flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5">
-              <span className="text-lg" aria-hidden>
-                {GROUPS[e.group].emoji}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold">{e.name}</span>
-                <span className="block text-[11px] text-muted">{GROUPS[e.group].label}</span>
-              </span>
-              {e.group === 'cardio' ? null : (
-                <span className="flex items-center gap-1 text-xs font-semibold text-muted">
-                  <input
-                    value={e.sets || ''}
-                    onChange={(x) =>
-                      setEx(i, {
-                        ...e,
-                        sets: Math.min(10, Number(x.target.value) || 0),
-                      })
-                    }
-                    inputMode="numeric"
-                    aria-label={`Series de ${e.name}`}
-                    className={small}
-                  />
-                  ×
-                  <input
-                    value={e.reps || ''}
-                    onChange={(x) =>
-                      setEx(i, {
-                        ...e,
-                        reps: Math.min(100, Number(x.target.value) || 0),
-                      })
-                    }
-                    inputMode="numeric"
-                    aria-label={`Repeticiones de ${e.name}`}
-                    className={small}
-                  />
+            <div key={`${e.name}-${i}`} className="rounded-2xl bg-stone-50 p-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-lg" aria-hidden>
+                  {GROUPS[e.group].emoji}
                 </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold">{e.name}</span>
+                  <span className="block text-[11px] text-muted">{GROUPS[e.group].label}</span>
+                </span>
+                <span className="flex flex-col">
+                  {i > 0 && (
+                    <button type="button" onClick={() => move(i, -1)} aria-label="Subir" className="grid size-6 place-items-center text-muted">
+                      <ChevronIcon className="size-3.5 -rotate-90" />
+                    </button>
+                  )}
+                  {i < d.exercises.length - 1 && (
+                    <button type="button" onClick={() => move(i, 1)} aria-label="Bajar" className="grid size-6 place-items-center text-muted">
+                      <ChevronIcon className="size-3.5 rotate-90" />
+                    </button>
+                  )}
+                </span>
+                <button type="button" onClick={() => setSwap(i)} aria-label={`Cambiar ${e.name} por otro parecido`} className="grid size-8 place-items-center text-sm text-muted">
+                  🔁
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setD({
+                      ...d,
+                      exercises: d.exercises.filter((_, j) => j !== i),
+                    })
+                  }
+                  aria-label={`Quitar ${e.name}`}
+                  className="grid size-8 place-items-center text-rose-600"
+                >
+                  <TrashIcon className="size-4" />
+                </button>
+              </div>
+              {e.group === 'cardio' ? (
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-8 text-xs font-semibold text-muted">
+                  <label className="flex items-center gap-1">
+                    <input
+                      value={e.minutes ?? ''}
+                      onChange={(x) => setEx(i, { ...e, minutes: Math.min(300, Number(x.target.value) || 0) || null })}
+                      inputMode="numeric"
+                      aria-label={`Minutos de ${e.name}`}
+                      className={small}
+                    />
+                    min
+                  </label>
+                  <label className="flex items-center gap-1">
+                    <input
+                      value={e.incline ?? ''}
+                      onChange={(x) => setEx(i, { ...e, incline: Math.min(30, Number(x.target.value.replace(',', '.')) || 0) || null })}
+                      inputMode="decimal"
+                      aria-label={`Inclinación de ${e.name}`}
+                      placeholder="–"
+                      className={small}
+                    />
+                    % inclinación
+                  </label>
+                </div>
+              ) : (
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-8 text-xs font-semibold text-muted">
+                  <span className="flex items-center gap-1">
+                    <input
+                      value={e.sets || ''}
+                      onChange={(x) => setEx(i, { ...e, sets: Math.min(10, Number(x.target.value) || 0) })}
+                      inputMode="numeric"
+                      aria-label={`Series de ${e.name}`}
+                      className={small}
+                    />
+                    ×
+                    <input
+                      value={e.reps || ''}
+                      onChange={(x) => setEx(i, { ...e, reps: Math.min(e.timed ? 600 : 100, Number(x.target.value) || 0) })}
+                      inputMode="numeric"
+                      aria-label={`${e.timed ? 'Segundos' : 'Repeticiones'} de ${e.name}`}
+                      className={small}
+                    />
+                    {e.timed ? 'seg' : 'rep'}
+                  </span>
+                  <KgsInput value={e.kgs} label={e.name} onChange={(kgs) => setEx(i, { ...e, kgs })} />
+                </div>
               )}
-              <span className="flex flex-col">
-                {i > 0 && (
-                  <button type="button" onClick={() => move(i, -1)} aria-label="Subir" className="grid size-6 place-items-center text-muted">
-                    <ChevronIcon className="size-3.5 -rotate-90" />
-                  </button>
-                )}
-                {i < d.exercises.length - 1 && (
-                  <button type="button" onClick={() => move(i, 1)} aria-label="Bajar" className="grid size-6 place-items-center text-muted">
-                    <ChevronIcon className="size-3.5 rotate-90" />
-                  </button>
-                )}
-              </span>
-              <button type="button" onClick={() => setSwap(i)} aria-label={`Cambiar ${e.name} por otro parecido`} className="grid size-8 place-items-center text-sm text-muted">
-                🔁
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setD({
-                    ...d,
-                    exercises: d.exercises.filter((_, j) => j !== i),
-                  })
-                }
-                aria-label={`Quitar ${e.name}`}
-                className="grid size-8 place-items-center text-rose-600"
-              >
-                <TrashIcon className="size-4" />
-              </button>
             </div>
           ))}
           {picking ? (
@@ -165,18 +215,10 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
                 onError={onError}
                 initialGroup={d.exercises[d.exercises.length - 1]?.group}
                 exclude={d.exercises.map((e) => e.name)}
-                onPick={({ name, group }) =>
+                onPick={(ex) =>
                   setD((x) => ({
                     ...x,
-                    exercises: [
-                      ...x.exercises,
-                      {
-                        name,
-                        group,
-                        sets: group === 'cardio' ? 1 : 3,
-                        reps: group === 'cardio' ? 1 : 10,
-                      },
-                    ],
+                    exercises: [...x.exercises, fromExercise(ex)],
                   }))
                 }
               />
@@ -222,13 +264,38 @@ export function RoutineEditor({ draft, onClose, onError }: { draft: RoutineDraft
             onError={onError}
             swapFor={d.exercises[swap].name}
             exclude={d.exercises.map((e) => e.name)}
-            onPick={({ name, group }) => {
-              setEx(swap, { ...d.exercises[swap], name, group })
+            onPick={(ex) => {
+              const old = d.exercises[swap]
+              const fresh = fromExercise(ex)
+              // Si se mide igual, se quedan las series, repeticiones y kilos de antes.
+              setEx(swap, fresh.group === old.group || (fresh.group !== 'cardio' && old.group !== 'cardio' && !!fresh.timed === !!old.timed) ? { ...old, name: ex.name, group: fresh.group } : fresh)
               setSwap(null)
             }}
           />
         </BottomSheet>
       )}
     </BottomSheet>
+  )
+}
+
+/** Kilos de cada serie, escritos como «20 / 20 / 30» (al salir del campo se ordena el texto). */
+function KgsInput({ value, label, onChange }: { value: number[] | undefined; label: string; onChange: (kgs: number[]) => void }) {
+  const [text, setText] = useState(kgsText(value))
+  return (
+    <label className="flex min-w-0 flex-1 items-center gap-1">
+      <input
+        value={text}
+        onChange={(x) => {
+          setText(x.target.value)
+          onChange(parseKgs(x.target.value))
+        }}
+        onBlur={() => setText(kgsText(parseKgs(text)))}
+        inputMode="text"
+        placeholder="20 / 20 / 30"
+        aria-label={`Kilos de ${label}`}
+        className="h-9 w-28 min-w-0 rounded-lg border border-stone-200 bg-surface px-2 text-center font-bold text-ink outline-none placeholder:font-normal placeholder:text-stone-300 focus:border-both"
+      />
+      kg
+    </label>
   )
 }

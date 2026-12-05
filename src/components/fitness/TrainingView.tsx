@@ -63,6 +63,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   const [sheet, openSheet, closeSheet] = useSheetState<{ type: 'start' } | { type: 'routine'; draft: RoutineDraft }>()
   const [live, setLive] = useState(() => readLive(me))
   const [library, setLibrary] = useState(false)
+  const [showTemplates, setShowTemplates] = useState(false)
   const today = ymd(new Date())
   const isMe = whose === me
   const routines = allRoutines.filter((r) => r.owner === whose)
@@ -221,6 +222,15 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
             ))}
           </div>
         )}
+        {isMe &&
+          routines.length > 0 &&
+          (showTemplates ? (
+            <Templates me={me} onError={onError} onDone={() => setShowTemplates(false)} />
+          ) : (
+            <button onClick={() => setShowTemplates(true)} className="w-full py-1 text-center text-xs font-bold text-both">
+              📋 Añadir desde una plantilla
+            </button>
+          ))}
         <button onClick={() => setLibrary(true)} className={`${card} flex w-full items-center gap-3 p-3.5 text-left active:scale-[0.99]`}>
           <span className="text-2xl" aria-hidden>
             📚
@@ -309,8 +319,8 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   )
 }
 
-/** Sin rutinas: plantillas para empezar con un toque. */
-function Templates({ me, onError }: { me: PersonId; onError: (m: string) => void }) {
+/** Plantillas para crear rutinas con un toque (sin rutinas salen solas; si no, con «Añadir desde una plantilla»). */
+function Templates({ me, onError, onDone }: { me: PersonId; onError: (m: string) => void; onDone?: () => void }) {
   return (
     <div className={`${card} space-y-2`}>
       <p className="text-sm text-muted">Empieza con una plantilla (luego cambias lo que quieras) o crea la tuya con «+ Nueva».</p>
@@ -320,6 +330,7 @@ function Templates({ me, onError }: { me: PersonId; onError: (m: string) => void
           onClick={() => {
             for (const r of t.routines) saveRoutine({ ...r, owner: me }, onError)
             onError(`🏋️ ${t.routines.length} ${t.routines.length === 1 ? 'rutina creada' : 'rutinas creadas'}`)
+            onDone?.()
           }}
           className="w-full rounded-2xl bg-stone-50 p-3 text-left active:scale-[0.99]"
         >

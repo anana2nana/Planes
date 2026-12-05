@@ -38,9 +38,16 @@ const parseEntry = (e: any): Entry => ({
     kg: num(s?.kg),
     reps: num(s?.reps),
     done: s?.done === true,
+    ...(s?.warmup === true ? { warmup: true } : {}),
   })),
   minutes: num(e?.minutes),
   km: num(e?.km),
+  incline: num(e?.incline),
+  speed: num(e?.speed),
+  effort: e?.effort === 1 || e?.effort === 2 || e?.effort === 3 ? e.effort : null,
+  targetReps: num(e?.targetReps),
+  rest: num(e?.rest),
+  timed: e?.timed === true,
 })
 
 export function useRoutines() {
@@ -56,7 +63,12 @@ export function useRoutines() {
         group: group(e?.group),
         sets: num(e?.sets) ?? 3,
         reps: num(e?.reps) ?? 10,
+        kgs: arr(e?.kgs).map((k) => num(k) ?? 0),
+        minutes: num(e?.minutes),
+        incline: num(e?.incline),
+        timed: e?.timed === true,
       })),
+      rest: num(x.rest),
     }),
   )
   return {
@@ -108,7 +120,9 @@ export function useBodyLogs(me: PersonId) {
 
 /** Guarda (sin esperar: funciona sin conexión). Devuelve el id. */
 function save<T extends { id?: string }>(ref: typeof routines, item: T, onError: (m: string) => void): string {
-  const { id, ...data } = item
+  const { id, ...rest } = item
+  // Firestore no admite «undefined»: el viaje por JSON los quita (aquí no hay fechas ni Timestamps).
+  const data = JSON.parse(JSON.stringify(rest))
   const d = id ? doc(ref, id) : doc(ref)
   setDoc(d, { ...data, updatedAt: serverTimestamp() }).catch((e: Error) => onError(e.message))
   return d.id

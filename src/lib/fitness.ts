@@ -26,9 +26,14 @@ export function groupOf(exercise: string): MuscleGroup | null {
 
 export interface SetLog {
   kg: number | null
+  /** Repeticiones (o segundos, en los ejercicios por tiempo como la plancha). */
   reps: number | null
   done: boolean
+  /** Serie de calentamiento: no cuenta para marcas, resúmenes ni progresión. */
+  warmup?: boolean
 }
+/** ¿Cómo de duro? 1 fácil · 2 justo · 3 muy duro. */
+export type Effort = 1 | 2 | 3
 export interface Entry {
   name: string
   group: MuscleGroup
@@ -36,6 +41,16 @@ export interface Entry {
   /** Solo en cardio (o lo que se mida por tiempo). */
   minutes: number | null
   km: number | null
+  /** Cinta: inclinación (%) y velocidad (km/h). */
+  incline?: number | null
+  speed?: number | null
+  effort?: Effort | null
+  /** Repeticiones objetivo de la rutina (para la progresión). */
+  targetReps?: number | null
+  /** Descanso entre series de la rutina (segundos). */
+  rest?: number | null
+  /** Por tiempo: las «reps» son segundos. */
+  timed?: boolean
 }
 export interface Workout {
   id: string
@@ -52,7 +67,14 @@ export interface RoutineExercise {
   name: string
   group: MuscleGroup
   sets: number
+  /** Repeticiones (o segundos si `timed`). */
   reps: number
+  /** Kilos de partida de cada serie (solo se usan la primera vez: luego manda la última vez). */
+  kgs?: number[]
+  /** Cardio: minutos e inclinación de partida. */
+  minutes?: number | null
+  incline?: number | null
+  timed?: boolean
 }
 export interface Routine {
   id: string
@@ -61,6 +83,8 @@ export interface Routine {
   /** Días de la semana (0 = domingo). */
   days: number[]
   exercises: RoutineExercise[]
+  /** Descanso entre series en segundos (null = el de siempre). */
+  rest?: number | null
 }
 export interface BodyLog {
   id: string
@@ -99,8 +123,9 @@ const norm = (s: string) => exerciseKey(s)
 const isCardio = (e: Pick<Entry, 'group'>) => e.group === 'cardio'
 /** Series que cuentan: las marcadas como hechas (o, si no se marcó ninguna, las que tienen datos). */
 export function doneSets(e: Entry): SetLog[] {
-  const marked = e.sets.filter((s) => s.done)
-  return marked.length ? marked : e.sets.filter((s) => s.reps)
+  const work = e.sets.filter((s) => !s.warmup)
+  const marked = work.filter((s) => s.done)
+  return marked.length ? marked : work.filter((s) => s.reps)
 }
 
 /** Lo último que hizo esa persona en un ejercicio (antes de `before`, si se da). */
@@ -117,13 +142,14 @@ export function lastTime(workouts: Workout[], exercise: string, before?: string)
 /** "3×10 · 40 kg", "10, 8, 6 · 40–50 kg", "30 min · 5 km". */
 export function summarize(e: Entry): string {
   if (isCardio(e) || (!e.sets.length && e.minutes)) {
-    return [e.minutes ? `${fmt(e.minutes)} min` : '', e.km ? `${fmt(e.km)} km` : ''].filter(Boolean).join(' · ')
+    return [e.minutes ? `${fmt(e.minutes)} min` : '', e.km ? `${fmt(e.km)} km` : '', e.incline ? `${fmt(e.incline)} %` : '', e.speed ? `${fmt(e.speed)} km/h` : ''].filter(Boolean).join(' · ')
   }
   const sets = doneSets(e)
   if (!sets.length) return ''
   const reps = sets.map((s) => s.reps ?? 0)
   const kgs = sets.map((s) => s.kg).filter((k): k is number => k !== null && k > 0)
-  const repsText = reps.every((r) => r === reps[0]) ? `${sets.length}×${reps[0]}` : reps.join(', ')
+  const u = e.timed ? ' s' : ''
+  const repsText = reps.every((r) => r === reps[0]) ? `${sets.length}×${reps[0]}${u}` : reps.join(', ') + u
   const lo = Math.min(...kgs)
   const hi = Math.max(...kgs)
   const kgText = kgs.length ? (lo === hi ? `${fmt(hi)} kg` : `${fmt(lo)}–${fmt(hi)} kg`) : ''
@@ -154,43 +180,139 @@ export function isRecord(workouts: Workout[], w: Workout, e: Entry): boolean {
 }
 
 /** Un entreno nuevo a partir de una rutina, con los kilos y repeticiones de la última vez. */
-export function startFromRoutine(routine: Pick<Routine, 'id' | 'name' | 'exercises'> | null, owner: PersonId, date: string, history: Workout[]): Omit<Workout, 'id'> {
+export function startFromRoutine(routine: Pick<Routine, 'id' | 'name' | 'exercises'> & { rest?: number | null } | null, owner: PersonId, date: string, history: Workout[]): Omit<Workout, 'id'> {
   return {
     owner,
     date,
     routineId: routine?.id ?? null,
     name: routine?.name ?? 'Entreno libre',
-    entries: (routine?.exercises ?? []).map((x) => newEntry(x.name, x.group, history, x.sets, x.reps)),
+    entries: (routine?.exercises ?? []).map((x) => newEntry(x.name, x.group, history, x.sets, x.reps, { ...x, rest: routine?.rest ?? null })),
     notes: '',
     duration: null,
   }
 }
 
-/** Un ejercicio para el entreno: series prellenadas con lo de la última vez. */
-export function newEntry(name: string, group: MuscleGroup, history: Workout[], sets = 3, reps = 10): Entry {
+export interface EntryOptions {
+  kgs?: number[]
+  minutes?: number | null
+  incline?: number | null
+  timed?: boolean
+  rest?: number | null
+}
+
+/** Un ejercicio para el entreno: series prellenadas con lo de la última vez (o, la primera vez, con los kilos de la rutina). */
+export function newEntry(name: string, group: MuscleGroup, history: Workout[], sets = 3, reps = 10, opts: EntryOptions = {}): Entry {
+  const last = lastTime(history, name)?.entry
+  const base = { name, group, effort: null, rest: opts.rest ?? null, timed: !!(opts.timed ?? findExercise(name)?.measure === 'time') }
   if (group === 'cardio') {
-    const last = lastTime(history, name)?.entry
     return {
-      name,
-      group,
+      ...base,
+      timed: false,
       sets: [],
-      minutes: last?.minutes ?? null,
+      minutes: last?.minutes ?? opts.minutes ?? null,
       km: last?.km ?? null,
+      incline: last?.incline ?? opts.incline ?? null,
+      speed: last?.speed ?? null,
+      targetReps: null,
     }
   }
-  const last = lastTime(history, name)?.entry
   const prev = last ? doneSets(last) : []
+  const kgs = opts.kgs ?? []
   const n = Math.max(sets, prev.length || 0) || 3
   return {
-    name,
-    group,
+    ...base,
     sets: Array.from({ length: n }, (_, i) => {
       const p = prev[i] ?? prev[prev.length - 1]
-      return { kg: p?.kg ?? null, reps: p?.reps ?? reps, done: false }
+      return { kg: p ? (p.kg ?? null) : (kgs[i] ?? kgs[kgs.length - 1] ?? null), reps: p?.reps ?? reps, done: false }
     }),
     minutes: null,
     km: null,
+    incline: null,
+    speed: null,
+    targetReps: reps,
   }
+}
+
+// ─── Progresión: qué probar hoy ───
+
+/** Cuánto se sube de cada vez según el material (0 = sin peso: se suben repeticiones). */
+export function kgStep(name: string, kg: number | null = null): number {
+  const eq = findExercise(name)?.equipment
+  if (eq === 'corporal' || eq === 'banda' || eq === 'fitball') return kg ? 2.5 : 0
+  if (eq === 'mancuernas') return kg !== null && kg >= 10 ? 2 : 1
+  if (eq === 'kettlebell') return 4
+  return 2.5
+}
+
+export interface Suggestion {
+  kind: 'up' | 'reps' | 'keep'
+  /** Kilos para cada serie (si sube peso). */
+  kgs: (number | null)[]
+  reps: number | null
+  text: string
+}
+
+/**
+ * Doble progresión: si la última vez llegaste a las repeticiones en todas las series y no fue muy duro,
+ * hoy sube un poco (dos saltos si fue fácil); si no llegaste, mantén el peso; si fue muy duro, mantén.
+ */
+export function suggestNext(last: Entry | null, targetReps: number | null, step: number): Suggestion | null {
+  if (!last || last.group === 'cardio') return null
+  const sets = doneSets(last).filter((s) => s.done)
+  if (!sets.length) return null
+  const target = targetReps ?? Math.max(...sets.map((s) => s.reps ?? 0))
+  const reached = sets.every((s) => (s.reps ?? 0) >= target)
+  const kgs = sets.map((s) => s.kg)
+  const top = Math.max(0, ...kgs.map((k) => k ?? 0))
+  const u = last.timed ? ' segundos' : ' repeticiones'
+  if (last.effort === 3) return { kind: 'keep', kgs, reps: null, text: top ? `Mantén ${kgText(kgs)}: la última vez fue muy duro` : 'Igual que la última vez: fue muy duro' }
+  if (!reached) return { kind: 'keep', kgs, reps: target, text: `Mantén ${top ? kgText(kgs) : 'lo mismo'} hasta hacer ${target}${u} en todas las series` }
+  if (!top || !step) {
+    const more = target + (last.timed ? 10 : 2)
+    return { kind: 'reps', kgs, reps: more, text: `Hoy prueba ${more}${u}` }
+  }
+  const inc = last.effort === 1 ? step * 2 : step
+  const next = kgs.map((k) => (k ? Math.round((k + inc) * 100) / 100 : k))
+  return { kind: 'up', kgs: next, reps: target, text: `Hoy prueba ${kgText(next)}` }
+}
+const kgText = (kgs: (number | null)[]) => {
+  const ks = kgs.filter((k): k is number => k !== null && k > 0)
+  if (!ks.length) return ''
+  return (ks.every((k) => k === ks[0]) ? fmt(ks[0]) : ks.map(fmt).join(' / ')) + ' kg'
+}
+
+/** Kilos de cada serie escritos a mano: «20, 20, 30», «7,5 / 10 / 10» o «20 20 30». */
+export function parseKgs(text: string): number[] {
+  return text
+    .replace(/,\s+/g, ' ')
+    .split(/[\s/;+]+/)
+    .flatMap((t) => (t.split(',').length > 2 ? t.split(',') : [t]))
+    .map((t) => t.replace(',', '.').replace(/kg$/i, ''))
+    .filter((t) => t !== '')
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n >= 0)
+    .slice(0, 10)
+}
+export const kgsText = (kgs: number[] | undefined) => (kgs ?? []).map(fmt).join(' / ')
+
+/** Serie de calentamiento: la mitad del peso de trabajo, redondeada hacia abajo al salto del material. */
+export function warmupKg(workKg: number | null, step: number): number | null {
+  if (!workKg) return null
+  const s = step || 2.5
+  return Math.max(s, Math.floor((workKg * 0.5) / s + 1e-9) * s)
+}
+
+/** Discos por lado para cargar una barra (la olímpica pesa 20 kg). `left` = lo que no se puede poner. */
+export function platesPerSide(total: number, bar = 20, plates = [20, 15, 10, 5, 2.5, 1.25]): { plates: number[]; left: number } | null {
+  let side = (total - bar) / 2
+  if (side < 0) return null
+  const out: number[] = []
+  for (const p of plates)
+    while (side >= p - 1e-9) {
+      out.push(p)
+      side -= p
+    }
+  return { plates: out, left: Math.round(side * 2 * 100) / 100 }
 }
 
 /** Lunes de la semana de una fecha. */
@@ -272,6 +394,68 @@ export const TEMPLATES: {
   routines: Omit<Routine, 'id' | 'owner'>[]
 }[] = [
   {
+    id: 'synergym',
+    name: 'Mi rutina de Synergym (2 días)',
+    hint: 'La de Nita, con sus kilos y 60 s de descanso',
+    routines: [
+      {
+        name: 'Día 1 · Piernas y abdomen',
+        days: [],
+        rest: 60,
+        exercises: [
+          cardio('Cinta andando', 10, 7),
+          ex('Prensa de piernas', 'pierna', 3, 12, [20, 20, 30]),
+          ex('Curl femoral tumbado', 'pierna', 3, 12, [10, 10, 10]),
+          ex('Extensión de cuádriceps', 'pierna', 3, 12, [10, 10, 12.5]),
+          ex('Gemelos de pie', 'pierna', 3, 15),
+          ex('Crunch abdominal en máquina', 'core', 3, 20, [7.5, 12.5, 12.5]),
+          cardio('Escalera mecánica', 10),
+        ],
+      },
+      {
+        name: 'Día 2 · Tren superior',
+        days: [],
+        rest: 60,
+        exercises: [
+          cardio('Cinta andando', 10),
+          ex('Press de pecho en máquina', 'pecho', 3, 10, [7.5, 10, 10]),
+          ex('Remo en polea baja', 'espalda', 3, 10, [10, 10, 12.5]),
+          ex('Elevaciones laterales sentada', 'hombro', 3, 12, [2, 2, 2]),
+          ex('Curl de bíceps con mancuernas', 'biceps', 3, 12, [3, 4, 4]),
+          ex('Extensión de tríceps en polea', 'triceps', 3, 12, [5, 5, 7.5]),
+          ex('Abdominales (crunch)', 'core', 3, 15),
+          cardio('Bicicleta estática', 15),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'cinta',
+    name: 'Día de cardio en cinta',
+    hint: 'Andar con inclinación, sin correr',
+    routines: [{ name: 'Cardio · Cinta inclinada', days: [], exercises: [cardio('Cinta andando', 35, 8)] }],
+  },
+  {
+    id: 'gluteos',
+    name: 'Glúteos (para empezar)',
+    hint: 'Para el día extra: un poco de cinta y glúteo',
+    routines: [
+      {
+        name: 'Glúteos',
+        days: [],
+        rest: 60,
+        exercises: [
+          cardio('Cinta andando', 10, 7),
+          ex('Hip thrust', 'gluteo', 3, 12),
+          ex('Abducción en máquina', 'gluteo', 3, 15),
+          ex('Patada de glúteo en polea', 'gluteo', 3, 12),
+          ex('Peso muerto rumano con mancuernas', 'pierna', 3, 12),
+          ex('Sentadilla goblet', 'pierna', 3, 12),
+        ],
+      },
+    ],
+  },
+  {
     id: 'grupos5',
     name: 'Por grupos, 5 días',
     hint: 'Un grupo muscular cada día y cardio libre',
@@ -298,11 +482,11 @@ export const TEMPLATES: {
           ex('Press militar', 'hombro', 4, 8),
           ex('Elevaciones laterales', 'hombro', 3, 12),
           ex('Pájaros', 'hombro', 3, 12),
-          ex('Plancha', 'core', 3, 1),
+          ex('Plancha', 'core', 3, 30),
           ex('Elevación de piernas', 'core', 3, 12),
         ],
       },
-      { name: 'Cardio', days: [5], exercises: [ex('Cinta', 'cardio', 1, 1)] },
+      { name: 'Cardio', days: [5], exercises: [cardio('Cinta', 30)] },
     ],
   },
   {
@@ -323,7 +507,7 @@ export const TEMPLATES: {
       {
         name: 'Brazos, core y cardio',
         days: [5],
-        exercises: [ex('Curl con mancuernas', 'biceps'), ex('Extensión en polea', 'triceps'), ex('Plancha', 'core', 3, 1), ex('Crunch', 'core', 3, 15), ex('Elíptica', 'cardio', 1, 1)],
+        exercises: [ex('Curl con mancuernas', 'biceps'), ex('Extensión en polea', 'triceps'), ex('Plancha', 'core', 3, 30), ex('Crunch', 'core', 3, 15), cardio('Elíptica', 30)],
       },
     ],
   },
@@ -341,12 +525,15 @@ export const TEMPLATES: {
           ex('Remo en polea baja', 'espalda'),
           ex('Hip thrust', 'gluteo'),
           ex('Press militar', 'hombro'),
-          ex('Plancha', 'core', 3, 1),
+          ex('Plancha', 'core', 3, 30),
         ],
       },
     ],
   },
 ]
-function ex(name: string, group: MuscleGroup, sets = 3, reps = 10): RoutineExercise {
-  return { name, group, sets, reps }
+function ex(name: string, group: MuscleGroup, sets = 3, reps = 10, kgs: number[] = []): RoutineExercise {
+  return { name, group, sets, reps, kgs, minutes: null, incline: null, timed: findExercise(name)?.measure === 'time' }
+}
+function cardio(name: string, minutes: number, incline: number | null = null): RoutineExercise {
+  return { name, group: 'cardio', sets: 1, reps: 1, kgs: [], minutes, incline, timed: false }
 }

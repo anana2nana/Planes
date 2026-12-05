@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { deleteWorkout, saveWorkout } from '../../hooks/useFitness'
 import { useLayer } from '../../hooks/useLayer'
 import { beep, useWakeLock } from '../../hooks/useWakeLock'
-import { GROUPS, bestSet, lastTime, newEntry, summarize, ymd, type Entry, type Workout } from '../../lib/fitness'
+import { GROUPS, bestSet, kgStep, lastTime, newEntry, platesPerSide, suggestNext, summarize, warmupKg, ymd, type Effort, type Entry, type Workout } from '../../lib/fitness'
+import { findExercise } from '../../lib/exercises'
 import { clock } from '../../lib/recipe'
 import type { PersonId } from '../../lib/types'
 import { BottomSheet } from '../BottomSheet'
@@ -86,7 +87,8 @@ export function WorkoutLogger({
   const [picking, setPicking] = useState(false)
   const [swap, setSwap] = useState<number | null>(null)
   const [rest, setRest] = useState<{ end: number; total: number } | null>(null)
-  const [restSecs, setRestSecs] = useState(readRest)
+  // El descanso de la rutina manda (60 s en la de Synergym); si no, el último que elegiste.
+  const [restSecs, setRestSecs] = useState(() => initial.entries.find((e) => e.rest)?.rest ?? readRest())
   const [now, setNow] = useState(Date.now())
   const [confirm, setConfirm] = useState<'discard' | 'delete' | null>(null)
   const beeped = useRef(false)
@@ -125,7 +127,8 @@ export function WorkoutLogger({
       ...e,
       sets: e.sets.map((s, j) => (j === k ? { ...s, done } : s)),
     })
-    if (done) startRest()
+    // Tras el calentamiento no hace falta descanso.
+    if (done && !e.sets[k].warmup) startRest()
   }
 
   const hasData = w.entries.some((e) => e.sets.some((s) => s.done) || e.minutes)
@@ -224,7 +227,7 @@ export function WorkoutLogger({
               aria-label="Segundos de descanso"
               className="rounded-lg border border-stone-200 bg-surface px-2 py-1 font-bold text-ink"
             >
-              {[45, 60, 90, 120, 150, 180].map((s) => (
+              {[...new Set([30, 45, 60, 90, 120, 150, 180, restSecs])].sort((a, b) => a - b).map((s) => (
                 <option key={s} value={s}>
                   {clock(s)}
                 </option>
@@ -299,9 +302,11 @@ export function WorkoutLogger({
             onError={onError}
             swapFor={w.entries[swap].name}
             exclude={w.entries.map((e) => e.name)}
-            onPick={({ name, group }) => {
+            onPick={(ex) => {
               const old = w.entries[swap]
-              setW((x) => ({ ...x, entries: x.entries.map((e, j) => (j === swap ? newEntry(name, group, mine, old.sets.length || 3, old.sets[0]?.reps ?? 10) : e)) }))
+              const timed = ex.measure === 'time'
+              const reps = !!old.timed === timed ? (old.targetReps ?? old.sets[0]?.reps ?? 10) : timed ? 30 : 10
+              setW((x) => ({ ...x, entries: x.entries.map((e, j) => (j === swap ? newEntry(ex.name, ex.group, mine, old.sets.filter((s) => !s.warmup).length || 3, reps, { timed, rest: old.rest }) : e)) }))
               setSwap(null)
             }}
           />
@@ -314,10 +319,11 @@ export function WorkoutLogger({
             onError={onError}
             initialGroup={w.entries[w.entries.length - 1]?.group}
             exclude={w.entries.map((e) => e.name)}
-            onPick={({ name, group }) => {
+            onPick={(ex) => {
+              const timed = ex.measure === 'time'
               setW((x) => ({
                 ...x,
-                entries: [...x.entries, newEntry(name, group, mine)],
+                entries: [...x.entries, newEntry(ex.name, ex.group, mine, 3, timed ? 30 : 10, { timed })],
               }))
               setPicking(false)
             }}
@@ -350,10 +356,17 @@ function Num({ value, onChange, label, step = 1, className = '' }: { value: numb
         const n = Number(t.replace(',', '.'))
         onChange(t === '' || !Number.isFinite(n) ? null : n)
       }}
-      className={`tabular h-11 w-full rounded-xl border border-stone-200 bg-surface text-center text-lg font-bold outline-none focus:border-both ${className}`}
+      className={`tabular h-11 w-full rounded-xl border border-stone-200 bg-surface text-center text-lg font-bold text-ink outline-none focus:border-both ${className}`}
     />
   )
 }
+
+const EFFORTS: { v: Effort; emoji: string; label: string }[] = [
+  { v: 1, emoji: '😌', label: 'Fácil' },
+  { v: 2, emoji: '💪', label: 'Justo' },
+  { v: 3, emoji: '🥵', label: 'Muy duro' },
+]
+const kgFmt = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 2 })
 
 function EntryCard({
   entry,
@@ -373,8 +386,38 @@ function EntryCard({
   onSwap?: () => void
 }) {
   const cardio = entry.group === 'cardio'
-  const top = Math.max(0, ...entry.sets.filter((s) => s.done).map((s) => s.kg ?? 0))
+  const work = entry.sets.filter((s) => !s.warmup)
+  const top = Math.max(0, ...work.filter((s) => s.done).map((s) => s.kg ?? 0))
   const record = best && top > best.kg
+  const started = entry.sets.some((s) => s.done)
+  const allDone = work.length > 0 && work.every((s) => s.done)
+  const equipment = findExercise(entry.name)?.equipment
+  const lastTop = last ? Math.max(0, ...last.entry.sets.filter((s) => !s.warmup).map((s) => s.kg ?? 0)) : 0
+  const step = kgStep(entry.name, lastTop || null)
+  const sug = cardio || started ? null : suggestNext(last?.entry ?? null, entry.targetReps ?? null, step)
+  // Ya está puesto lo que sugiere (p. ej. «mantén»: los kilos de la última vez ya vienen escritos).
+  const applied =
+    !!sug && work.every((s, i) => (sug.kind !== 'up' || s.kg === (sug.kgs[i] ?? sug.kgs[sug.kgs.length - 1])) && (sug.reps === null || s.reps === sug.reps))
+  const apply = () => {
+    if (!sug) return
+    let i = 0
+    onChange({
+      ...entry,
+      sets: entry.sets.map((s) => {
+        if (s.warmup) return s
+        const kg = sug.kind === 'up' ? (sug.kgs[i] ?? sug.kgs[sug.kgs.length - 1] ?? s.kg) : s.kg
+        i++
+        return { ...s, kg, reps: sug.reps ?? s.reps }
+      }),
+    })
+  }
+  const firstKg = work[0]?.kg ?? null
+  const hasWarmup = entry.sets.some((s) => s.warmup)
+  const plateKg = Math.max(0, ...work.map((s) => s.kg ?? 0))
+  const plates = equipment === 'barra' && plateKg > 20 ? platesPerSide(plateKg) : null
+  const unit = entry.timed ? 'Seg' : 'Reps'
+  let n = 0
+
   return (
     <section className="rounded-3xl bg-surface p-3.5 shadow-[0_4px_16px_-6px_rgba(42,34,51,0.08)]">
       <div className="mb-2 flex items-start gap-2">
@@ -387,13 +430,14 @@ function EntryCard({
             {last ? (
               <>
                 Última vez ({shortFmt.format(parse(last.date))}): <b className="text-ink">{summarize(last.entry)}</b>
+                {last.entry.effort ? ` ${EFFORTS[last.entry.effort - 1].emoji}` : ''}
               </>
             ) : (
               'Primera vez'
             )}
-            {best && !record && ` · Mejor: ${best.kg.toLocaleString('es-ES')} kg × ${best.reps}`}
+            {best && !record && ` · Mejor: ${kgFmt(best.kg)} kg × ${best.reps}`}
           </p>
-          {record && <p className="mt-0.5 text-xs font-bold text-amber-700">🏆 ¡Nueva marca! (antes {best!.kg.toLocaleString('es-ES')} kg)</p>}
+          {record && <p className="mt-0.5 text-xs font-bold text-amber-700">🏆 ¡Nueva marca! (antes {kgFmt(best!.kg)} kg)</p>}
         </div>
         {onSwap && (
           <button onClick={onSwap} aria-label={`Cambiar ${entry.name} por otro parecido`} className="grid size-8 place-items-center text-sm text-muted">
@@ -405,6 +449,18 @@ function EntryCard({
         </button>
       </div>
 
+      {sug && (
+        <div className={`mb-2 flex items-center gap-2 rounded-2xl px-3 py-2 text-sm ${sug.kind === 'keep' ? 'bg-stone-50' : 'bg-emerald-50'}`}>
+          <span aria-hidden>{sug.kind === 'keep' ? '🎯' : '📈'}</span>
+          <span className={`min-w-0 flex-1 font-semibold ${sug.kind === 'keep' ? 'text-muted' : 'text-emerald-700'}`}>{sug.text}</span>
+          {!applied && (
+            <button onClick={apply} className="shrink-0 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-cream">
+              Aplicar
+            </button>
+          )}
+        </div>
+      )}
+
       {cardio ? (
         <div className="grid grid-cols-2 gap-2">
           <label className="text-xs font-semibold text-muted">
@@ -415,49 +471,69 @@ function EntryCard({
             Km (opcional)
             <Num value={entry.km} onChange={(v) => onChange({ ...entry, km: v })} label={`Kilómetros de ${entry.name}`} step={0.1} />
           </label>
+          <label className="text-xs font-semibold text-muted">
+            Inclinación % (opcional)
+            <Num value={entry.incline ?? null} onChange={(v) => onChange({ ...entry, incline: v })} label={`Inclinación de ${entry.name}`} step={0.5} />
+          </label>
+          <label className="text-xs font-semibold text-muted">
+            Velocidad km/h (opcional)
+            <Num value={entry.speed ?? null} onChange={(v) => onChange({ ...entry, speed: v })} label={`Velocidad de ${entry.name}`} step={0.1} />
+          </label>
         </div>
       ) : (
         <div className="space-y-1.5">
           <div className="grid grid-cols-[2rem_1fr_1fr_3rem] gap-2 px-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
             <span>Serie</span>
             <span className="text-center">Kg</span>
-            <span className="text-center">Reps</span>
+            <span className="text-center">{unit}</span>
             <span />
           </div>
-          {entry.sets.map((s, k) => (
-            <div key={k} className={`grid grid-cols-[2rem_1fr_1fr_3rem] items-center gap-2 rounded-xl ${s.done ? 'bg-emerald-50' : ''}`}>
-              <span className="text-center text-sm font-bold text-muted">{k + 1}</span>
-              <Num
-                value={s.kg}
-                onChange={(v) =>
-                  onChange({
-                    ...entry,
-                    sets: entry.sets.map((x, j) => (j === k ? { ...x, kg: v } : x)),
-                  })
-                }
-                label={`Kilos serie ${k + 1} de ${entry.name}`}
-                step={0.5}
-              />
-              <Num
-                value={s.reps}
-                onChange={(v) =>
-                  onChange({
-                    ...entry,
-                    sets: entry.sets.map((x, j) => (j === k ? { ...x, reps: v } : x)),
-                  })
-                }
-                label={`Repeticiones serie ${k + 1} de ${entry.name}`}
-              />
-              <button
-                onClick={() => onToggle(k)}
-                aria-pressed={s.done}
-                aria-label={`Serie ${k + 1} de ${entry.name} hecha`}
-                className={`grid size-11 place-items-center rounded-xl text-lg font-bold ${s.done ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-muted'}`}
-              >
-                ✓
-              </button>
-            </div>
-          ))}
+          {entry.sets.map((s, k) => {
+            const label = s.warmup ? 'calentamiento' : `serie ${++n}`
+            return (
+              <div key={k} className={`grid grid-cols-[2rem_1fr_1fr_3rem] items-center gap-2 rounded-xl ${s.done ? 'bg-emerald-50' : ''}`}>
+                <span className={`text-center text-sm font-bold ${s.warmup ? 'text-amber-700' : 'text-muted'}`} title={s.warmup ? 'Calentamiento' : undefined}>
+                  {s.warmup ? 'C' : n}
+                </span>
+                <Num
+                  value={s.kg}
+                  onChange={(v) =>
+                    onChange({
+                      ...entry,
+                      sets: entry.sets.map((x, j) => (j === k ? { ...x, kg: v } : x)),
+                    })
+                  }
+                  label={`Kilos ${label} de ${entry.name}`}
+                  step={0.5}
+                />
+                <Num
+                  value={s.reps}
+                  onChange={(v) =>
+                    onChange({
+                      ...entry,
+                      sets: entry.sets.map((x, j) => (j === k ? { ...x, reps: v } : x)),
+                    })
+                  }
+                  label={`${entry.timed ? 'Segundos' : 'Repeticiones'} ${label} de ${entry.name}`}
+                />
+                <button
+                  onClick={() => onToggle(k)}
+                  aria-pressed={s.done}
+                  aria-label={`${s.warmup ? 'Calentamiento' : `Serie ${n}`} de ${entry.name} hecha`}
+                  className={`grid size-11 place-items-center rounded-xl text-lg font-bold ${s.done ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-muted'}`}
+                >
+                  ✓
+                </button>
+              </div>
+            )
+          })}
+          {plates && (
+            <p className="px-0.5 text-xs text-muted">
+              🧮 {kgFmt(plateKg)} kg en barra de 20: por lado{' '}
+              <b className="text-ink">{plates.plates.length ? plates.plates.map(kgFmt).join(' + ') : 'nada'}</b>
+              {plates.left > 0 && ` (sobran ${kgFmt(plates.left)} kg que no cuadran)`}
+            </p>
+          )}
           <div className="flex gap-2 pt-1">
             <button
               onClick={() => {
@@ -478,12 +554,48 @@ function EntryCard({
             >
               + Serie
             </button>
+            {!hasWarmup && !started && firstKg ? (
+              <button
+                onClick={() =>
+                  onChange({
+                    ...entry,
+                    sets: [{ kg: warmupKg(firstKg, step), reps: 10, done: false, warmup: true }, ...entry.sets],
+                  })
+                }
+                className="flex-1 rounded-xl bg-amber-50 py-2 text-xs font-bold text-amber-700"
+              >
+                + Calentamiento
+              </button>
+            ) : null}
             {entry.sets.length > 1 && (
               <button onClick={() => onChange({ ...entry, sets: entry.sets.slice(0, -1) })} className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-bold text-muted">
                 − Serie
               </button>
             )}
           </div>
+          {allDone && (
+            <div className="pt-2">
+              <p className="mb-1.5 text-xs font-semibold text-muted">¿Cómo de duro? (así te digo cuánto subir la próxima vez)</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {EFFORTS.map((f) => {
+                  const on = entry.effort === f.v
+                  return (
+                    <button
+                      key={f.v}
+                      aria-pressed={on}
+                      onClick={() => onChange({ ...entry, effort: on ? null : f.v })}
+                      className={`rounded-xl py-2 text-xs font-bold ${on ? 'bg-ink text-cream' : 'bg-stone-100'}`}
+                    >
+                      <span className="block text-lg" aria-hidden>
+                        {f.emoji}
+                      </span>
+                      {f.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>
