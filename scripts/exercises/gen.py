@@ -34,16 +34,44 @@ for line in open(os.path.join(here, 'spec.txt'), encoding='utf-8'):
     if tip: e['tip'] = tip
     out.append(e)
 
+# El resto de la base: solo el nombre en español; lo demás se deduce.
+AUTO_GROUP = {'abdominals':'core','abductors':'gluteo','adductors':'pierna','biceps':'biceps','calves':'pierna','chest':'pecho','forearms':'biceps','glutes':'gluteo','hamstrings':'pierna','lats':'espalda','lower back':'espalda','middle back':'espalda','neck':'otro','quadriceps':'pierna','shoulders':'hombro','traps':'espalda','triceps':'triceps'}
+EQ_LABEL = {'maquina':'máquina','polea':'polea','mancuernas':'mancuernas','barra':'barra','corporal':'sin peso','banda':'goma','kettlebell':'kettlebell','fitball':'fitball','cardio':'cardio','otro':'otro'}
+taken = set()
+for e in out:
+    for n in [e['name'], *e.get('aliases', [])]: taken.add(re.sub(r'\s+', ' ', n.lower()))
+extra = 0
+for line in open(os.path.join(here, 'extra.txt'), encoding='utf-8'):
+    line = line.strip()
+    if not line or line.startswith('#'): continue
+    fid, name = [p.strip() for p in line.split('|')]
+    x = db[fid]
+    slug = re.sub(r'[^a-z0-9]+', '-', fid.lower()).strip('-')
+    assert slug not in seen, slug; seen.add(slug)
+    cat = x['category']
+    if cat == 'cardio': group, meas = 'cardio', 'cardio'
+    elif cat == 'stretching': group, meas = 'otro', 'time'
+    else: group, meas = AUTO_GROUP[x['primaryMuscles'][0]], 'reps'
+    eq = 'cardio' if group == 'cardio' else EQ[x.get('equipment')]
+    if name.lower() in taken: name = f'{name} ({EQ_LABEL[eq]})'
+    n2 = 2
+    while name.lower() in taken: name = f'{name} {n2}'; n2 += 1
+    taken.add(name.lower())
+    out.append(dict(id=slug, name=name, group=group, equipment=eq, muscles=[MU[m] for m in x['primaryMuscles']], secondary=[MU[m] for m in x['secondaryMuscles'] if m in MU], measure=meas, level=x['level'], img=len(x['images']) >= 2, more=True))
+    if len(x['images']) >= 2:
+        for i in (0, 1): jobs.append((fid, slug, i, 300, 45))
+    extra += 1
+
 def fetch(job):
-    fid, slug, i = job
+    fid, slug, i, side, q = (job + (360, 50))[:5] if len(job) == 3 else job
     dst = os.path.join(repo, 'public', 'ex', slug, f'{i}.webp')
     if os.path.exists(dst): return
     raw = os.path.join(cache, 'raw', f'{fid}-{i}.jpg')
     if not os.path.exists(raw):
-        urllib.request.urlretrieve(f'{FEDB}/exercises/{fid}/{i}.jpg', raw)
-    im = Image.open(raw).convert('RGB'); im.thumbnail((360, 360))
+        urllib.request.urlretrieve(f"{FEDB}/exercises/{db[fid]['images'][i]}", raw)
+    im = Image.open(raw).convert('RGB'); im.thumbnail((side, side))
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    im.save(dst, 'WEBP', quality=50, method=6)
+    im.save(dst, 'WEBP', quality=q, method=6)
 with cf.ThreadPoolExecutor(8) as p: list(p.map(fetch, jobs))
 
 def ts(v): return json.dumps(v, ensure_ascii=False)
@@ -55,4 +83,4 @@ for e in out:
     lines.append('  ' + ts(e) + ',')
 lines.append(']'); lines.append('')
 open(os.path.join(repo, 'src', 'lib', 'exerciseDb.ts'), 'w', encoding='utf-8').write('\n'.join(lines))
-print(len(out), 'ejercicios,', len(jobs), 'fotos')
+print(len(out), 'ejercicios (', extra, 'sin consejo),', len(jobs), 'fotos')

@@ -24,7 +24,10 @@ test('el catálogo está bien formado y cada foto existe', () => {
     }
     if (e.img) for (const f of [0, 1]) assert.ok(existsSync(`public/ex/${e.id}/${f}.webp`), `falta la foto ${e.id}/${f}`)
   }
-  assert.ok(EXERCISE_DB.length > 120)
+  assert.ok(EXERCISE_DB.length > 850)
+  // Los elegidos a mano (con consejo) van primero.
+  const firstMore = EXERCISE_DB.findIndex((e) => e.more)
+  assert.ok(firstMore > 120 && EXERCISE_DB.slice(firstMore).every((e) => e.more))
 })
 
 test('la rutina de Synergym de Nita se encuentra con sus nombres', () => {
@@ -89,6 +92,8 @@ test('parecidos: mismo grupo y mismo músculo primero', () => {
   const sim = similarExercises(all, press)
   assert.equal(sim.length, 8)
   assert.ok(sim.every((e) => e.group === 'pecho' && e.id !== press.id))
+  // Primero los conocidos, no los raros del resto de la base.
+  assert.ok(sim.slice(0, 5).every((e) => !e.more), sim.map((e) => e.name).join(', '))
   const curl = findExercise('Curl femoral tumbado', all)!
   assert.ok(similarExercises(all, curl, 3).every((e) => e.muscles[0] === 'isquios'))
   // El cardio solo se cambia por cardio.

@@ -56,6 +56,8 @@ export interface ExerciseInfo {
   img: boolean
   aliases?: string[]
   tip?: string
+  /** Del resto de la base (sin consejo): salen después de los elegidos. */
+  more?: boolean
 }
 
 /** Documento de la colección `exercises`: un ejercicio vuestro, o (con `base`) vuestra foto/nota de uno del catálogo. */
@@ -184,6 +186,7 @@ export function similarExercises(list: Exercise[], ex: Pick<Exercise, 'id' | 'gr
       s += e.secondary.filter((m) => ex.secondary.includes(m)).length * 0.5
       if (e.equipment === ex.equipment) s += 0.5
       if (e.custom) s += 0.25
+      if (!e.more) s += 1.5
       return { e, s, i }
     })
     .sort((a, b) => b.s - a.s || a.i - b.i)
