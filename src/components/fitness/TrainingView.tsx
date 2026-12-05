@@ -24,6 +24,7 @@ import { BottomSheet } from '../BottomSheet'
 import { PlusIcon } from '../Icons'
 import { ChallengesSection } from './Challenges'
 import { ExerciseLibrary } from './ExercisePicker'
+import { ImportView } from './ImportView'
 import { ProgressView } from './ProgressView'
 import { monthSummary } from '../../lib/progress'
 import { RoutineEditor, emptyRoutine, type RoutineDraft } from './RoutineEditor'
@@ -65,6 +66,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   const [library, setLibrary] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const [progress, setProgress] = useState(false)
+  const [importing, setImporting] = useState(false)
   const today = ymd(new Date())
   const isMe = whose === me
   const routines = allRoutines.filter((r) => r.owner === whose)
@@ -253,6 +255,11 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
               📋 Añadir desde una plantilla
             </button>
           ))}
+        {isMe && (
+          <button onClick={() => setImporting(true)} className="w-full py-1 text-center text-xs font-bold text-both">
+            📥 Importar rutina e historial (de ChatGPT u otra app)
+          </button>
+        )}
         <button onClick={() => setLibrary(true)} className={`${card} flex w-full items-center gap-3 p-3.5 text-left active:scale-[0.99]`}>
           <span className="text-2xl" aria-hidden>
             📚
@@ -339,6 +346,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
       {sheet?.type === 'plan' && <PlanSheet me={me} plan={plans[me]} routines={allRoutines} onClose={closeSheet} onError={onError} />}
       {sheet?.type === 'routine' && <RoutineEditor draft={sheet.draft} onClose={closeSheet} onError={onError} />}
       {progress && <ProgressView workouts={workouts} name={PEOPLE[whose].name} isMe={isMe} color={whose === 'nita' ? 'var(--color-nita)' : 'var(--color-kitos)'} onClose={() => setProgress(false)} />}
+      {importing && <ImportView me={me} plan={plans[me]} onClose={() => setImporting(false)} onError={onError} />}
       {library && <ExerciseLibrary me={me} onError={onError} onClose={() => setLibrary(false)} />}
       {logger && (
         <WorkoutLogger
