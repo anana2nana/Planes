@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un reloj con un corazón: 108 dp con el dibujo en la zona segura central. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- correa -->
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.75"
+        android:pathData="M45,28h18l2,10h-22zM43,70h22l-2,10h-18z" />
+    <!-- esfera -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M42,36h24a8,8 0,0 1,8 8v20a8,8 0,0 1,-8 8h-24a8,8 0,0 1,-8 -8v-20a8,8 0,0 1,8 -8z" />
+    <!-- corazón -->
+    <path android:fillColor="#E97A93"
+        android:pathData="M54,63c-7,-5 -10,-8.5 -10,-12.5c0,-3 2.3,-5 5,-5c2,0 3.8,1.2 5,3c1.2,-1.8 3,-3 5,-3c2.7,0 5,2 5,5c0,4 -3,7.5 -10,12.5z" />
+</vector>

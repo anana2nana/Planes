@@ -274,6 +274,21 @@ service cloud.firestore {
         && request.resource.data.date is string;
     }
 
+    // ⌚ App puente de Health Connect: la huella del token de cada uno (el servidor
+    // comprueba con ella lo que llega del móvil) y lo que trae, privado de cada uno.
+    match /bridgeTokens/{person} {
+      allow read, delete: if isCouple() && person == me();
+      allow create, update: if isCouple() && person == me()
+        && request.resource.data.hash is string
+        && request.resource.data.hash.size() == 64;
+    }
+    match /activityDays/{dayId} {
+      allow read: if isCouple() && resource.data.owner == me();
+    }
+    match /activitySessions/{sessionId} {
+      allow read, delete: if isCouple() && resource.data.owner == me();
+    }
+
     // 📷 Fotos de progreso: privadas de cada uno (miniatura aquí; la grande, aparte).
     match /progressPhotos/{photoId} {
       allow read, delete: if isCouple() && resource.data.owner == me();

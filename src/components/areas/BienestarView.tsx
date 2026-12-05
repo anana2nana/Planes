@@ -9,6 +9,9 @@ import { ColorDot } from '../food/Nutrition'
 import { NutritionView } from '../food/NutritionView'
 import { BodyView } from '../fitness/BodyView'
 import { TrainingView } from '../fitness/TrainingView'
+import { ActivityView } from '../fitness/ActivityView'
+import { useActivity } from '../../hooks/useActivity'
+import { sleepText, stepsFmt } from '../../lib/activity'
 import { HealthView, upcomingDate, useHealth } from '../health/HealthView'
 import { isMedical } from '../../lib/medical'
 import type { Plan } from '../../lib/types'
@@ -22,8 +25,8 @@ import { kmFmt } from '../../lib/geo'
 import { AreaTitle, Tile } from '../hub/Tile'
 import type { AreaTitleInfo } from './types'
 
-export type BienestarSection = 'menu' | 'recetas' | 'nutricion' | 'entrenos' | 'rutas' | 'peso' | 'medico'
-const TITLE: Record<BienestarSection, string> = { menu: 'Menú de la semana', recetas: 'Recetas', nutricion: 'Nutrición', entrenos: 'Entrenos', rutas: 'Rutas', peso: 'Peso y medidas', medico: 'Médico' }
+export type BienestarSection = 'menu' | 'recetas' | 'nutricion' | 'entrenos' | 'rutas' | 'peso' | 'medico' | 'actividad'
+const TITLE: Record<BienestarSection, string> = { menu: 'Menú de la semana', recetas: 'Recetas', nutricion: 'Nutrición', entrenos: 'Entrenos', rutas: 'Rutas', peso: 'Peso y medidas', medico: 'Médico', actividad: 'Actividad' }
 
 /** Bienestar: lo que coméis (menú y recetas) y, pronto, entrenos, peso y nutrición. */
 export function BienestarView({ me, onError, onTitle, plans = [], onOpenPlan }: { me: PersonId; onError: (m: string) => void; onTitle: (t: AreaTitleInfo | null) => void; plans?: Plan[]; onOpenPlan?: (p: Plan) => void }) {
@@ -38,6 +41,7 @@ export function BienestarView({ me, onError, onTitle, plans = [], onOpenPlan }: 
   if (section === 'entrenos') return <TrainingView me={me} onError={onError} />
   if (section === 'rutas') return <RoutesView me={me} onError={onError} />
   if (section === 'peso') return <BodyView me={me} onError={onError} />
+  if (section === 'actividad') return <ActivityView me={me} onError={onError} />
   if (section === 'medico') return <HealthView me={me} onError={onError} plans={plans} onOpenPlan={onOpenPlan} />
   return <BienestarHub me={me} onOpen={open} plans={plans} />
 }
@@ -63,6 +67,9 @@ function BienestarHub({ me, onOpen, plans }: { me: PersonId; onOpen: (s: Bienest
   const trend = weightTrend(logs, today)
   const { items: health } = useHealth(me)
   const { items: routes } = useRoutes()
+  const activity = useActivity(me)
+  const stepsToday = activity.days.find((d) => d.date === today)?.steps ?? null
+  const sleptLast = activity.days.find((d) => d.date === today)?.sleepMin ?? null
   const rt = routeTotals(routes, today)
   const nextHealth = health
     .map((h) => ({ h, d: upcomingDate(h, today) }))
@@ -137,6 +144,21 @@ function BienestarHub({ me, onOpen, plans }: { me: PersonId; onOpen: (s: Bienest
               )
             )}
             {st.weeks > 1 && <span className="block">🔥 {st.weeks} semanas seguidas</span>}
+          </Tile>
+          <Tile emoji="⌚" title="Actividad" onClick={() => onOpen('actividad')} muted={!activity.bridge.connected}>
+            {activity.bridge.connected ? (
+              <>
+                {stepsToday !== null && (
+                  <span className="block">
+                    <b className="text-ink">{stepsFmt.format(stepsToday)}</b> pasos hoy
+                  </span>
+                )}
+                {sleptLast !== null && <span className="block">😴 {sleepText(sleptLast)}</span>}
+                {stepsToday === null && sleptLast === null && 'Pasos, sueño y pulso del reloj'}
+              </>
+            ) : (
+              'Pasos, sueño y entrenos del reloj (Health Connect)'
+            )}
           </Tile>
           <Tile emoji="🥾" title="Rutas" onClick={() => onOpen('rutas')} wide muted={routes.length === 0}>
             {routes.length === 0 ? (

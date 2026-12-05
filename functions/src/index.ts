@@ -1,6 +1,7 @@
 // Todas las fechas (repeticiones, "hoy", "mañana") en hora de España.
 process.env.TZ = 'Europe/Madrid'
 
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { initializeApp } from 'firebase-admin/app'
 import { FieldValue, Timestamp, getFirestore, type DocumentSnapshot } from 'firebase-admin/firestore'
 import { getMessaging } from 'firebase-admin/messaging'
@@ -11,6 +12,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { defineString } from 'firebase-functions/params'
 import { parseRepeat } from './recurrence.js'
 import { BBS_PEOPLE, addedPushes as bbsAddedPushes, endingPushes as bbsEndingPushes, parseBbsItem, ymdOf as bbsYmd, type BbsPerson, type BbsPush } from './bbs.js'
+import { parseIngest, type IngestPayload } from './activity.js'
 import { ECB_EURIBOR_URL, parseEcbCsv } from './euribor.js'
 import { chorePushes, giftPushes, homePushes, petPushes, type GiftLite, capsulePushes, healthPushes, paperPushes, subPushes, upkeepPushes, type UpkeepLite } from './homeAlerts.js'
 import { buildIcs, feedPlans, type IcsPlan } from './ics.js'
@@ -729,4 +731,51 @@ export const bbsTestPush = onCall(async (req) => {
   if (!person) throw new HttpsError('permission-denied', 'Esto es solo para Nita, Kitos y María.')
   await sendBbs({ to: person, kind: 'reminder', title: '🌟 ¡Avisos de bbs activados!', body: 'Te avisaremos cuando alguien apunte algo o un plan se vaya a acabar.', tag: 'bbs-test' })
   return { ok: true }
+})
+
+// ─── App puente de Health Connect ───────────────────────────────────────────
+
+/**
+ * Recibe pasos, sueño, pulso, peso y entrenos del reloj desde la app puente de Android.
+ * Pública (la app no inicia sesión en Firebase), protegida por el token de cada uno:
+ * en bridgeTokens/{persona} solo se guarda su huella (sha256), nunca el token.
+ */
+export const healthIngest = onRequest({ invoker: 'public', maxInstances: 2, timeoutSeconds: 60 }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Solo POST' })
+    return
+  }
+  let p: IngestPayload
+  try {
+    p = parseIngest(req.body, ymdOf(new Date()))
+  } catch {
+    res.status(400).json({ error: 'Datos incompletos' })
+    return
+  }
+  const ref = db.doc(`bridgeTokens/${p.person}`)
+  const saved = (await ref.get()).get('hash')
+  const hash = createHash('sha256').update(p.token).digest('hex')
+  if (typeof saved !== 'string' || saved.length !== hash.length || !timingSafeEqual(Buffer.from(saved), Buffer.from(hash))) {
+    res.status(401).json({ error: 'Conexión caducada: vuelve a conectar desde Nitakitos' })
+    return
+  }
+  const owner = p.person
+  const now = FieldValue.serverTimestamp()
+  const writes: { path: string; data: Record<string, unknown> }[] = []
+  for (const d of p.days) writes.push({ path: `activityDays/${owner}_${d.date}`, data: { owner, ...d, updatedAt: now } })
+  for (const s of p.sessions) writes.push({ path: `activitySessions/${owner}_${s.id}`, data: { owner, ...s, updatedAt: now } })
+  // El peso va a «Peso y medidas», salvo los días que ya tienen uno apuntado a mano.
+  if (p.weights.length) {
+    const manual = new Set(
+      (await db.collection('bodyLogs').where('owner', '==', owner).get()).docs.filter((d) => !d.id.startsWith('hc-') && typeof d.get('kg') === 'number').map((d) => d.get('date')),
+    )
+    for (const w of p.weights) if (!manual.has(w.date)) writes.push({ path: `bodyLogs/hc-${owner}-${w.date}`, data: { owner, date: w.date, kg: w.kg, source: 'hc', updatedAt: now } })
+  }
+  for (let i = 0; i < writes.length; i += 400) {
+    const batch = db.batch()
+    for (const w of writes.slice(i, i + 400)) batch.set(db.doc(w.path), w.data, { merge: true })
+    await batch.commit()
+  }
+  await ref.set({ lastSync: now, lastCounts: { days: p.days.length, weights: p.weights.length, sessions: p.sessions.length } }, { merge: true })
+  res.json({ ok: true, days: p.days.length, weights: p.weights.length, sessions: p.sessions.length })
 })
