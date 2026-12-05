@@ -7,6 +7,7 @@ import { BottomSheet } from '../BottomSheet'
 import { TrashIcon } from '../Icons'
 import { LineChart } from '../home/Charts'
 import { NumberField } from '../home/ui'
+import { ProgressPhotos } from './ProgressPhotos'
 
 const shortFmt = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
@@ -92,6 +93,8 @@ export function BodyView({ me, onError }: { me: PersonId; onError: (m: string) =
       </section>
 
       <Measures logs={logs} />
+
+      <ProgressPhotos me={me} onError={onError} />
 
       {logs.length > 0 && (
         <section className="space-y-2">

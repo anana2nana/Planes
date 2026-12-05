@@ -8,7 +8,6 @@ import {
   GROUP_ORDER,
   TEMPLATES,
   WEEK_ORDER,
-  doneSets,
   groupsThisWeek,
   isRecord,
   todayGym,
@@ -17,24 +16,20 @@ import {
   weekDates,
   ymd,
   type Routine,
-  type Workout,
 } from '../../lib/fitness'
 import { PEOPLE } from '../../lib/people'
 import type { PersonId } from '../../lib/types'
 import { Avatar } from '../Avatar'
 import { BottomSheet } from '../BottomSheet'
 import { PlusIcon } from '../Icons'
-import { LineChart } from '../home/Charts'
 import { ExerciseLibrary } from './ExercisePicker'
+import { ProgressView } from './ProgressView'
+import { monthSummary } from '../../lib/progress'
 import { RoutineEditor, emptyRoutine, type RoutineDraft } from './RoutineEditor'
 import { WorkoutLogger, readLive, type WorkoutDraft } from './WorkoutLogger'
 
 const dayFmt = new Intl.DateTimeFormat('es-ES', {
   weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-})
-const shortFmt = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
   month: 'short',
 })
@@ -68,6 +63,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   const [live, setLive] = useState(() => readLive(me))
   const [library, setLibrary] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
+  const [progress, setProgress] = useState(false)
   const today = ymd(new Date())
   const isMe = whose === me
   const routines = allRoutines.filter((r) => r.owner === whose)
@@ -82,6 +78,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   const st = { thisWeek: weekCount(all, whose, today), weeks: goalStreak(all, whose, today, goal) }
   const upcoming = plannedSessions(plan ?? { ...DEFAULT_PLAN, days: [] }, allRoutines, all, whose, today, addDaysStr(today, 13), today)
   const plannedDays = new Set(upcoming.map((u) => u.date))
+  const monthRecords = useMemo(() => monthSummary(workouts, today.slice(0, 7)).records.length, [workouts, today])
 
   const start = (r: Routine | null) => {
     const open = () =>
@@ -255,7 +252,17 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
         </button>
       </section>
 
-      <Progress workouts={workouts} color={whose === 'nita' ? 'var(--color-nita)' : 'var(--color-kitos)'} />
+      <button onClick={() => setProgress(true)} className={`${card} flex w-full items-center gap-3 text-left active:scale-[0.99]`}>
+        <span className="text-2xl" aria-hidden>
+          📈
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-extrabold">{isMe ? 'Tu progreso' : `El progreso de ${PEOPLE[whose].name}`}</span>
+          <span className="block text-xs text-muted">
+            {monthRecords > 0 ? `🏆 ${monthRecords} ${monthRecords === 1 ? 'récord' : 'récords'} este mes · ` : ''}Gráficas por ejercicio, músculos, récords, tu mes y cardio
+          </span>
+        </span>
+      </button>
 
       {/* Historial */}
       <section className="space-y-2">
@@ -315,6 +322,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
       )}
       {sheet?.type === 'plan' && <PlanSheet me={me} plan={plans[me]} routines={allRoutines} onClose={closeSheet} onError={onError} />}
       {sheet?.type === 'routine' && <RoutineEditor draft={sheet.draft} onClose={closeSheet} onError={onError} />}
+      {progress && <ProgressView workouts={workouts} name={PEOPLE[whose].name} isMe={isMe} color={whose === 'nita' ? 'var(--color-nita)' : 'var(--color-kitos)'} onClose={() => setProgress(false)} />}
       {library && <ExerciseLibrary me={me} onError={onError} onClose={() => setLibrary(false)} />}
       {logger && (
         <WorkoutLogger
@@ -358,53 +366,6 @@ function Templates({ me, onError, onDone }: { me: PersonId; onError: (m: string)
   )
 }
 
-/** Progreso de un ejercicio: el peso máximo de cada día. */
-function Progress({ workouts, color }: { workouts: Workout[]; color: string }) {
-  const exercises = useMemo(() => {
-    const count = new Map<string, number>()
-    for (const w of workouts) for (const e of w.entries) if (e.group !== 'cardio' && doneSets(e).some((s) => s.kg)) count.set(e.name, (count.get(e.name) ?? 0) + 1)
-    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n)
-  }, [workouts])
-  const [pick, setPick] = useState<string | null>(null)
-  const name = pick && exercises.includes(pick) ? pick : exercises[0]
-  if (!name) return null
-  // El peso máximo de cada día (aunque ese día haya dos entrenos).
-  const byDay = new Map<string, number>()
-  for (const w of workouts) {
-    const kg = Math.max(0, ...w.entries.filter((e) => e.name === name).flatMap((e) => doneSets(e).map((s) => s.kg ?? 0)))
-    if (kg > 0) byDay.set(w.date, Math.max(kg, byDay.get(w.date) ?? 0))
-  }
-  const points = [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([x, y]) => ({ x, y }))
-  return (
-    <section className="space-y-2">
-      <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-muted">Progreso</h2>
-      <div className={card}>
-        <div className="no-scrollbar -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1">
-          {exercises.slice(0, 10).map((e) => (
-            <button key={e} onClick={() => setPick(e)} aria-pressed={e === name} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${e === name ? 'bg-ink text-cream' : 'bg-stone-100'}`}>
-              {e}
-            </button>
-          ))}
-        </div>
-        {points.length >= 2 ? (
-          <LineChart
-            title={`${name}: kilos`}
-            points={points}
-            color={color}
-            formatY={(v) => `${v.toLocaleString('es-ES')} kg`}
-            formatX={(x) => shortFmt.format(parse(x))}
-            zeroBased={false}
-            height={130}
-          />
-        ) : (
-          <p className="text-sm text-muted">
-            {points[0]?.y.toLocaleString('es-ES')} kg el {shortFmt.format(parse(points[0].x))}. Con otro entreno verás la evolución.
-          </p>
-        )}
-      </div>
-    </section>
-  )
-}
 
 const FULL_DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const listText = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`)

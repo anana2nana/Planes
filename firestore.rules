@@ -260,6 +260,25 @@ service cloud.firestore {
         && request.resource.data.date is string;
     }
 
+    // 📷 Fotos de progreso: privadas de cada uno (miniatura aquí; la grande, aparte).
+    match /progressPhotos/{photoId} {
+      allow read, delete: if isCouple() && resource.data.owner == me();
+      allow create, update: if isCouple()
+        && request.resource.data.owner == me()
+        && (resource == null || resource.data.owner == me())
+        && request.resource.data.date is string
+        && request.resource.data.thumb is string
+        && request.resource.data.thumb.size() < 300000;
+    }
+    match /progressPhotoFull/{photoId} {
+      allow read, delete: if isCouple() && resource.data.owner == me();
+      allow create, update: if isCouple()
+        && request.resource.data.owner == me()
+        && (resource == null || resource.data.owner == me())
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 1000000;
+    }
+
     // Hemeroteca: pelis, series, libros… (la portada puede ser una foto pequeña).
     match /media/{mediaId} {
       allow read, delete: if isCouple();
