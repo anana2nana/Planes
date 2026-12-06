@@ -32,7 +32,7 @@ const color = athleteColor
 /** Retos entre vosotros, «entrenando juntos» y el ranking del mes (en Entrenos). */
 export function ChallengesSection({ me, workouts, onError }: { me: PersonId; workouts: Workout[]; onError: (m: string) => void }) {
   // Los demás que entrenan (María solo si ya ha apuntado algo).
-  const others = ATHLETES.filter((p) => p !== me && (p !== 'maria' || workouts.some((w) => w.owner === p)))
+  const others = ATHLETES.filter((p) => p !== me)
   const { challenges } = useChallenges()
   const [sheet, openSheet, closeSheet] = useSheetState<{ type: 'new' } | { type: 'show'; c: Challenge } | { type: 'ranking' }>()
   const [showOld, setShowOld] = useState(false)

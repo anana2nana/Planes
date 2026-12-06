@@ -73,8 +73,8 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   }, [sheet])
   const today = ymd(new Date())
   const isMe = whose === me
-  // María sale solo cuando ya tiene algo (en Nitakitos no hace falta verla vacía).
-  const people = [me, ...ATHLETES.filter((p) => p !== me && (p !== 'maria' || allRoutines.some((r) => r.owner === p) || all.some((w) => w.owner === p)))]
+  // Los tres siempre (Nita quiere ver a María aunque aún no haya apuntado nada).
+  const people = [me, ...ATHLETES.filter((p) => p !== me)]
   const routines = allRoutines.filter((r) => r.owner === whose)
   const workouts = all.filter((w) => w.owner === whose)
   const plans = useTrainingPlans()

@@ -104,7 +104,7 @@ export function WorkoutLogger({
   // Para la progresión solo cuentan los entrenos normales (la descarga es más suave a propósito).
   const real = mine.filter((x) => !x.deload)
   // Con quién se puede entrenar: la pareja siempre; María, si ya entrena (y al revés).
-  const mates = ATHLETES.filter((p) => p !== w.owner && (p !== 'maria' || history.some((x) => x.owner === p) || w.with === p))
+  const mates = ATHLETES.filter((p) => p !== w.owner)
   const partner: PersonId = w.with ?? mates[0]
   const theirs = history.filter((x) => x.owner === partner)
   // Los minutos de cardio vienen ya puestos: lo que cuenta como «empezado» son las series marcadas.
