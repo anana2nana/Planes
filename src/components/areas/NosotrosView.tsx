@@ -23,6 +23,9 @@ import { useMedia } from '../../hooks/useMedia'
 import { MEDIA_KINDS, sortMedia } from '../../lib/media'
 import { AreaTitle, Tile } from '../hub/Tile'
 import { BbsView } from '../../bbs/BbsView'
+import { GymTodayCard } from '../../bbs/BbsGym'
+import { BbsTabSwitch, useBbsTab } from '../../bbs/BbsTabs'
+import { TrainingView } from '../fitness/TrainingView'
 import { useBbsItems } from '../../bbs/useBbs'
 import { dateState, heartCount, ymdOf } from '../../lib/bbs'
 import type { AreaTitleInfo } from './types'
@@ -57,7 +60,7 @@ export function NosotrosView({
     onTitle(section ? { title: TITLE[section], crumb: 'Nosotros' } : null)
   }, [section, onTitle])
 
-  if (section === 'bbs') return <BbsView me={me} app="nitakitos" onError={onError} />
+  if (section === 'bbs') return <BbsInNitakitos me={me} onError={onError} />
   if (section === 'diario') return <DiaryView me={me} onError={onError} />
   if (section === 'ideas') return <IdeasView me={me} onMakePlan={onMakePlan} onPlan={onPlan} onGo={open} onError={onError} />
   if (section === 'regalos') return <GiftsView me={me} onError={onError} />
@@ -234,4 +237,22 @@ function NosotrosHub({ me, onOpen, onError }: { me: PersonId; onOpen: (s: Nosotr
 function HitosSection({ me, onError }: { me: PersonId; onError: (m: string) => void }) {
   const { since } = useCouple()
   return <MilestonesView me={me} since={since} onError={onError} />
+}
+
+/** bbs dentro de Nitakitos: igual que la app sola, con «Planes / Entrenos» arriba. */
+function BbsInNitakitos({ me, onError }: { me: PersonId; onError: (m: string) => void }) {
+  const [tab, setTab] = useBbsTab()
+  return (
+    <div className="space-y-4">
+      <BbsTabSwitch tab={tab} onChange={setTab} />
+      {tab === 'planes' ? (
+        <>
+          <GymTodayCard me={me} onOpen={() => setTab('entrenos')} />
+          <BbsView me={me} app="nitakitos" onError={onError} />
+        </>
+      ) : (
+        <TrainingView me={me} onError={onError} />
+      )}
+    </div>
+  )
 }
