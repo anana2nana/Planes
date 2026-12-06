@@ -5,8 +5,8 @@ import { beep, useWakeLock } from '../../hooks/useWakeLock'
 import { bestSet, deloadEntry, kgStep, lastTime, newEntry, platesPerSide, suggestNext, summarize, warmupKg, ymd, type Effort, type Entry, type Workout } from '../../lib/fitness'
 import { findExercise, type Exercise } from '../../lib/exercises'
 import { clock } from '../../lib/recipe'
-import { PEOPLE } from '../../lib/people'
-import type { PersonId } from '../../lib/types'
+import { ATHLETE_META as PEOPLE } from './athletes'
+import { ATHLETES, type Athlete as PersonId } from '../../lib/fitness'
 import { BottomSheet } from '../BottomSheet'
 import { CloseIcon, PlusIcon, TrashIcon } from '../Icons'
 import { ExerciseInfo, ExercisePicker, ExerciseThumb } from './ExercisePicker'
@@ -103,7 +103,9 @@ export function WorkoutLogger({
   const mine = history.filter((x) => x.owner === w.owner && x.id !== w.id)
   // Para la progresión solo cuentan los entrenos normales (la descarga es más suave a propósito).
   const real = mine.filter((x) => !x.deload)
-  const partner: PersonId = w.owner === 'nita' ? 'kitos' : 'nita'
+  // Con quién se puede entrenar: la pareja siempre; María, si ya entrena (y al revés).
+  const mates = ATHLETES.filter((p) => p !== w.owner && (p !== 'maria' || history.some((x) => x.owner === p) || w.with === p))
+  const partner: PersonId = w.with ?? mates[0]
   const theirs = history.filter((x) => x.owner === partner)
   // Los minutos de cardio vienen ya puestos: lo que cuenta como «empezado» son las series marcadas.
   const started = w.entries.some((e) => e.sets.some((s) => s.done))
@@ -213,13 +215,18 @@ export function WorkoutLogger({
           />
         )}
         <div className="flex flex-wrap gap-1.5">
-          <button
-            onClick={() => setW({ ...w, with: w.with ? null : partner })}
-            aria-pressed={!!w.with}
-            className={`rounded-full px-3 py-1.5 text-xs font-bold ${w.with ? `${PEOPLE[partner].soft} text-ink ring-2 ring-current` : 'bg-surface text-muted shadow-sm'}`}
-          >
-            👫 {w.with ? `Con ${PEOPLE[partner].name}` : `¿Con ${PEOPLE[partner].name}?`}
-          </button>
+          {mates
+            .filter((p) => !w.with || w.with === p)
+            .map((p) => (
+              <button
+                key={p}
+                onClick={() => setW({ ...w, with: w.with ? null : p })}
+                aria-pressed={w.with === p}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold ${w.with === p ? `${PEOPLE[p].soft} text-ink ring-2 ring-current` : 'bg-surface text-muted shadow-sm'}`}
+              >
+                👫 {w.with === p ? `Con ${PEOPLE[p].name}` : `¿Con ${PEOPLE[p].name}?`}
+              </button>
+            ))}
           {(!started || w.deload) && (
             <button
               onClick={started ? () => setW({ ...w, deload: false }) : toggleDeload}

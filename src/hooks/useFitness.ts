@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { arrayRemove, arrayUnion, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where, type Query } from 'firebase/firestore'
 import { db } from '../lib/firebase'
 import { GROUPS, type BodyLog, type Entry, type MuscleGroup, type Routine, type Workout } from '../lib/fitness'
-import type { PersonId } from '../lib/types'
+import type { Athlete as PersonId } from '../lib/fitness'
 import { parsePlan, type TrainingPlan } from '../lib/training'
 import { parseChallenge, type Challenge } from '../lib/challenges'
 import { buildExercises, parseCustomExercise, type CustomExercise } from '../lib/exercises'
@@ -15,7 +15,7 @@ const favsDoc = doc(db, 'config', 'exerciseFavs')
 const trainingDoc = doc(db, 'config', 'training')
 const challenges = collection(db, 'challenges')
 
-const owner = (v: unknown): PersonId => (v === 'kitos' ? 'kitos' : 'nita')
+const owner = (v: unknown): PersonId => (v === 'kitos' || v === 'maria' ? v : 'nita')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const group = (v: unknown): MuscleGroup => (typeof v === 'string' && v in GROUPS ? (v as MuscleGroup) : 'otro')
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : [])
@@ -94,7 +94,7 @@ export function useWorkouts() {
       notes: x.notes ?? '',
       duration: num(x.duration),
       ...(x.deload === true ? { deload: true } : {}),
-      with: x.with === 'nita' || x.with === 'kitos' ? x.with : null,
+      with: x.with === 'nita' || x.with === 'kitos' || x.with === 'maria' ? x.with : null,
     }),
   )
   return {
@@ -170,12 +170,12 @@ export const deleteCustomExercise = (id: string) => deleteDoc(doc(exercises, id)
 
 /** null = aún no lo ha configurado. */
 export function useTrainingPlans(): Record<PersonId, TrainingPlan | null> {
-  const [plans, setPlans] = useState<Record<PersonId, TrainingPlan | null>>({ nita: null, kitos: null })
+  const [plans, setPlans] = useState<Record<PersonId, TrainingPlan | null>>({ nita: null, kitos: null, maria: null })
   useEffect(
     () =>
       onSnapshot(trainingDoc, (d) => {
         const x = d.data() ?? {}
-        setPlans({ nita: x.nita ? parsePlan(x.nita) : null, kitos: x.kitos ? parsePlan(x.kitos) : null })
+        setPlans({ nita: x.nita ? parsePlan(x.nita) : null, kitos: x.kitos ? parsePlan(x.kitos) : null, maria: x.maria ? parsePlan(x.maria) : null })
       }),
     [],
   )

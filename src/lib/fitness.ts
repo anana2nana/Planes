@@ -1,6 +1,12 @@
 // Salud: entrenos por grupos musculares y peso corporal. Puro y testeado (tests/fitness.test.ts).
 
-import type { PersonId } from './types'
+/** Quién entrena: la pareja y María (desde bbs). */
+export type Athlete = 'nita' | 'kitos' | 'maria'
+export const ATHLETES: Athlete[] = ['nita', 'kitos', 'maria']
+export const ATHLETE_NAME: Record<Athlete, string> = { nita: 'Nita', kitos: 'Kitos', maria: 'María' }
+/** Color de cada uno para gráficas y barras (María: ámbar, como en bbs). */
+export const athleteColor = (a: Athlete) => (a === 'nita' ? 'var(--color-nita)' : a === 'kitos' ? 'var(--color-kitos)' : 'var(--color-amber-500)')
+type PersonId = Athlete
 import { exerciseKey, findExercise } from './exercises.ts'
 import { DEFAULT_PLAN, sessionToday, type TrainingPlan } from './training.ts'
 
@@ -456,6 +462,67 @@ export const TEMPLATES: {
           ex('Extensión de tríceps en polea', 'triceps', 3, 12, [5, 5, 7.5]),
           ex('Abdominales (crunch)', 'core', 3, 15),
           cardio('Bicicleta estática', 15),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'tonifica2',
+    name: 'Tonificación 2 días',
+    hint: 'Día 1 cuerpo entero, día 2 glúteos y abdominales (la de la app del gimnasio)',
+    routines: [
+      {
+        name: 'Día 1 · Full body',
+        days: [],
+        rest: 60,
+        exercises: [
+          cardio('Cardio libre', 10),
+          ex('Peso muerto piernas rígidas con barra', 'pierna', 3, 15),
+          ex('Zancadas', 'pierna', 3, 15),
+          ex('Hip thrust', 'gluteo', 3, 15),
+          ex('Abducción en máquina', 'gluteo', 3, 15),
+          ex('Prensa de piernas', 'pierna', 3, 15),
+          ex('Crunch con peso', 'core', 3, 15),
+          ex('Abdominales (crunch)', 'core', 3, 15),
+          ex('Plancha', 'core', 3, 60),
+        ],
+      },
+      {
+        name: 'Día 2 · Glúteos y abdominales',
+        days: [],
+        rest: 60,
+        exercises: [
+          cardio('Cardio libre', 10),
+          ex('Sentadilla con barra', 'pierna', 3, 15),
+          ex('Peso muerto', 'espalda', 3, 15),
+          ex('Press inclinado con barra', 'pecho', 3, 15),
+          ex('Remo con barra agarre supino', 'espalda', 3, 10),
+          ex('Curl de bíceps con mancuernas', 'biceps', 3, 15),
+          ex('Extensión de tríceps con mancuerna sobre la cabeza', 'triceps', 3, 15),
+          ex('Plancha', 'core', 3, 60),
+          ex('Abdominales en V', 'core', 3, 15),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'hiit30',
+    name: 'HIIT 30 min',
+    hint: 'Sin máquinas: 35 min con poco descanso, para casa o el gimnasio',
+    routines: [
+      {
+        name: 'HIIT 30 min',
+        days: [],
+        rest: 30,
+        exercises: [
+          cardio('Skipping rápido', 2),
+          ex('Abdominales (crunch)', 'core', 4, 10),
+          ex('Sentadilla sumo', 'gluteo', 4, 10),
+          ex('Crunch con peso', 'core', 4, 10),
+          ex('Flexiones de rodillas', 'pecho', 4, 10),
+          { ...ex('Superman', 'core', 4, 10), timed: false },
+          ex('Crunch inverso', 'core', 4, 10),
+          ex('Burpees', 'otro', 4, 10),
         ],
       },
     ],

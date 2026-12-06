@@ -10,6 +10,8 @@ import { BBS_NAMES, cleanLink, guessKind, type BbsPerson } from '../lib/bbs.ts'
 import { BottomSheet } from '../components/BottomSheet'
 import { BBS_COLORS, bbsPersonFromEmail } from './people'
 import { BbsView } from './BbsView'
+import { GymTodayCard } from './BbsGym'
+import { TrainingView } from '../components/fitness/TrainingView'
 import type { BbsDraft } from './useBbs'
 
 type State = { status: 'loading' } | { status: 'signed-out' } | { status: 'denied'; user: User } | { status: 'ready'; user: User; me: BbsPerson }
@@ -113,9 +115,29 @@ function Main({ user, me }: { user: User; me: BbsPerson }) {
   const [share, setShare] = useState<Partial<BbsDraft> | null>(null)
   const [account, openAccount, closeAccount] = useSheetState<true>()
   const onError = useCallback((m: string) => setToast(m), [])
+  const [tab, setTabState] = useState<'planes' | 'entrenos'>(() => {
+    try {
+      return localStorage.getItem('bbs.tab') === 'entrenos' ? 'entrenos' : 'planes'
+    } catch {
+      return 'planes'
+    }
+  })
+  const setTab = (t: 'planes' | 'entrenos') => {
+    setTabState(t)
+    window.scrollTo({ top: 0 })
+    try {
+      localStorage.setItem('bbs.tab', t)
+    } catch {
+      /* sin almacenamiento: da igual */
+    }
+  }
 
   useEffect(() => {
-    readShare().then((d) => d && setShare(d))
+    readShare().then((d) => {
+      if (!d) return
+      setShare(d)
+      setTabState('planes')
+    })
   }, [])
   useEffect(() => {
     if (!toast) return
@@ -136,9 +158,30 @@ function Main({ user, me }: { user: User; me: BbsPerson }) {
             {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="size-11 rounded-full object-cover" /> : BBS_NAMES[me][0]}
           </button>
         </div>
+        <div className="mt-3 grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1" role="tablist" aria-label="Apartado">
+          {(
+            [
+              ['planes', '🎲 Planes'],
+              ['entrenos', '🏋️ Entrenos'],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`h-10 rounded-xl text-sm font-bold transition ${tab === id ? 'bg-surface text-ink shadow-sm' : 'text-muted'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
       </header>
       <main className="px-4 pt-1">
-        <BbsView me={me} app="bbs" onError={onError} initialShare={share} />
+        {tab === 'planes' ? (
+          <div className="space-y-4">
+            <GymTodayCard me={me} onOpen={() => setTab('entrenos')} />
+            <BbsView me={me} app="bbs" onError={onError} initialShare={share} />
+          </div>
+        ) : (
+          <div className="pb-24">
+            <TrainingView me={me} onError={onError} />
+          </div>
+        )}
       </main>
 
       {account && (

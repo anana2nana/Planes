@@ -6,7 +6,7 @@ import { useLayer } from '../../hooks/useLayer'
 import { EQUIPMENT, EQUIPMENT_ORDER, MUSCLES, exerciseFacts, findExercise, photoOf, searchExercises, similarExercises, type Equipment, type Exercise, type Measure } from '../../lib/exercises'
 import { GROUPS, GROUP_ORDER, type MuscleGroup } from '../../lib/fitness'
 import { squarePhoto } from '../../lib/image'
-import type { PersonId } from '../../lib/types'
+import type { Athlete as PersonId } from '../../lib/fitness'
 import { BottomSheet } from '../BottomSheet'
 import { ChevronIcon, CloseIcon, PlusIcon, TrashIcon } from '../Icons'
 

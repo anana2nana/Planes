@@ -112,7 +112,8 @@ export function timelineItems(src: TimelineSources, me: PersonId, from: string, 
       for (const s of plannedSessions(t.plan, t.routines, t.workouts, me, from, to, t0))
         push({ date: s.date, emoji: '🏋️', title: s.routine ? `Gimnasio: ${s.routine.name}` : 'Gimnasio', detail: 'Toca entrenar', area: 'bienestar', section: 'entrenos', key: `gym-${s.date}` })
     for (const w of t.workouts) {
-      if (w.date > t0) continue
+      // La agenda es de la pareja: los entrenos de María no salen aquí.
+      if (w.date > t0 || w.owner === 'maria') continue
       const who = w.owner === me ? '' : `${NAME[w.owner]}: `
       push({ date: w.date, emoji: '💪', title: `${who}${w.name || 'Entreno'}`, detail: w.duration ? `Entreno · ${w.duration} min` : 'Entreno', area: 'bienestar', section: 'entrenos', key: `workout-${w.id}` })
     }

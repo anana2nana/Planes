@@ -3,7 +3,8 @@
 // Puro y testeado (tests/training.test.ts).
 // ⚠️ Copia exacta en functions/src/training.ts (avisos). Un test comprueba que son iguales.
 
-export type Who = 'nita' | 'kitos'
+export type Who = 'nita' | 'kitos' | 'maria'
+export const WHO: Who[] = ['nita', 'kitos', 'maria']
 
 export interface TrainingPlan {
   /** Días de la semana que suele ir (0 = domingo). */
@@ -189,7 +190,7 @@ export interface TrainingPush {
   tag: string
 }
 
-const NAMES: Record<Who, string> = { nita: 'Nita', kitos: 'Kitos' }
+const NAMES: Record<Who, string> = { nita: 'Nita', kitos: 'Kitos', maria: 'María' }
 const entrenos = (n: number) => `${n} ${n === 1 ? 'entreno' : 'entrenos'}`
 
 /** Línea para el resumen de la mañana: «🏋️ Hoy toca gimnasio: Día 1 · Piernas». */
@@ -203,12 +204,12 @@ export function todayLine(plan: TrainingPlan | null, routines: RoutineLite[], wo
  * Avisos de las 20:00: si mañana toca gimnasio, «Mañana toca…»; los domingos, cómo ha ido la semana.
  * Solo a quien tiene plan con avisos.
  */
-export function trainingPushes(plans: Record<Who, TrainingPlan | null>, routines: RoutineLite[], workouts: WorkoutLite[], now: Date): TrainingPush[] {
+export function trainingPushes(plans: Partial<Record<Who, TrainingPlan | null>>, routines: RoutineLite[], workouts: WorkoutLite[], now: Date): TrainingPush[] {
   const today = ymd(now)
   const tomorrow = addDays(today, 1)
   const out: TrainingPush[] = []
-  for (const who of ['nita', 'kitos'] as Who[]) {
-    const plan = plans[who]
+  for (const who of WHO) {
+    const plan = plans[who] ?? null
     if (!plan || !plan.remind) continue
     const done = weekCount(workouts, who, today)
     if (now.getDay() === 0 && (plan.goal > 0 || done > 0)) {

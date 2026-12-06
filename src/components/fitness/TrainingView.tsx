@@ -17,9 +17,8 @@ import {
   ymd,
   type Routine,
 } from '../../lib/fitness'
-import { PEOPLE } from '../../lib/people'
-import type { PersonId } from '../../lib/types'
-import { Avatar } from '../Avatar'
+import { ATHLETES, athleteColor, type Athlete as PersonId } from '../../lib/fitness'
+import { ATHLETE_META as PEOPLE, AthleteAvatar } from './athletes'
 import { BottomSheet } from '../BottomSheet'
 import { PlusIcon } from '../Icons'
 import { ChallengesSection } from './Challenges'
@@ -54,7 +53,6 @@ const daysText = (days: number[]) =>
 
 /** Entrenos: la semana, lo que toca hoy, rutinas, progreso por ejercicio e historial. */
 export function TrainingView({ me, onError }: { me: PersonId; onError: (m: string) => void }) {
-  const partner: PersonId = me === 'nita' ? 'kitos' : 'nita'
   const [whose, setWhose] = useState<PersonId>(me)
   const { routines: allRoutines } = useRoutines()
   const { workouts: all, loading } = useWorkouts()
@@ -75,6 +73,8 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   }, [sheet])
   const today = ymd(new Date())
   const isMe = whose === me
+  // María sale solo cuando ya tiene algo (en Nitakitos no hace falta verla vacía).
+  const people = [me, ...ATHLETES.filter((p) => p !== me && (p !== 'maria' || allRoutines.some((r) => r.owner === p) || all.some((w) => w.owner === p)))]
   const routines = allRoutines.filter((r) => r.owner === whose)
   const workouts = all.filter((w) => w.owner === whose)
   const plans = useTrainingPlans()
@@ -92,7 +92,8 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   const upcoming = plannedSessions(plan ?? { ...DEFAULT_PLAN, days: [] }, allRoutines, all, whose, today, addDaysStr(today, 13), today)
   const plannedDays = new Set(upcoming.map((u) => u.date))
   const deload = isDeloadWeek(plan, today)
-  const partnerDays = new Set(all.filter((w) => w.owner === (whose === me ? partner : me)).map((w) => w.date))
+  // «Juntos»: ese día también entrenó otro de los tres.
+  const partnerDays = new Set(all.filter((w) => w.owner !== whose).map((w) => w.date))
   const monthRecords = useMemo(() => monthSummary(workouts, today.slice(0, 7)).records.length, [workouts, today])
 
   /** Empezar hoy (en directo, con cronómetro) o apuntar uno de otro día (series ya marcadas: quita lo que no hiciste). */
@@ -123,8 +124,8 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1" role="tablist" aria-label="De quién">
-        {[me, partner].map((p) => (
+      <div className={`grid gap-1 rounded-2xl bg-stone-100 p-1 ${people.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="tablist" aria-label="De quién">
+        {people.map((p) => (
           <button
             key={p}
             role="tab"
@@ -132,7 +133,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
             onClick={() => setWhose(p)}
             className={`flex h-10 items-center justify-center gap-2 rounded-xl text-sm font-bold ${whose === p ? 'bg-surface shadow-sm' : 'text-muted'}`}
           >
-            <Avatar mode={p} size="xs" /> {p === me ? 'Los míos' : `Los de ${PEOPLE[p].name}`}
+            <AthleteAvatar who={p} /> {p === me ? 'Los míos' : people.length === 3 ? PEOPLE[p].name : `Los de ${PEOPLE[p].name}`}
           </button>
         ))}
       </div>
@@ -408,7 +409,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
       )}
       {sheet?.type === 'plan' && <PlanSheet me={me} plan={plans[me]} routines={allRoutines} onClose={closeSheet} onError={onError} />}
       {sheet?.type === 'routine' && <RoutineEditor draft={sheet.draft} onClose={closeSheet} onError={onError} />}
-      {progress && <ProgressView workouts={workouts} name={PEOPLE[whose].name} isMe={isMe} color={whose === 'nita' ? 'var(--color-nita)' : 'var(--color-kitos)'} onClose={() => setProgress(false)} />}
+      {progress && <ProgressView workouts={workouts} name={PEOPLE[whose].name} isMe={isMe} color={athleteColor(whose)} onClose={() => setProgress(false)} />}
       {importing && <ImportView me={me} plan={plans[me]} onClose={() => setImporting(false)} onError={onError} />}
       {library && <ExerciseLibrary me={me} onError={onError} onClose={() => setLibrary(false)} />}
       {logger && (

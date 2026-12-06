@@ -264,10 +264,11 @@ async function loadTraining(days: number) {
   const t = new Date()
   const since = ymdOf(new Date(t.getFullYear(), t.getMonth(), t.getDate() - days))
   const [cfg, rs, ws] = await Promise.all([db.doc('config/training').get(), db.collection('routines').get(), db.collection('workouts').where('date', '>=', since).get()])
-  const who = (v: unknown): TrainWho => (v === 'kitos' ? 'kitos' : 'nita')
+  const who = (v: unknown): TrainWho => (v === 'kitos' || v === 'maria' ? v : 'nita')
   const plans: Record<TrainWho, TrainingPlan | null> = {
     nita: cfg.get('nita') ? parsePlan(cfg.get('nita')) : null,
     kitos: cfg.get('kitos') ? parsePlan(cfg.get('kitos')) : null,
+    maria: cfg.get('maria') ? parsePlan(cfg.get('maria')) : null,
   }
   const routines: RoutineLite[] = rs.docs.map((d) => ({ id: d.id, owner: who(d.get('owner')), name: String(d.get('name') ?? ''), days: Array.isArray(d.get('days')) ? d.get('days').filter((x: unknown) => typeof x === 'number') : [] }))
   const workouts: WorkoutLite[] = ws.docs.map((d) => ({ owner: who(d.get('owner')), date: String(d.get('date') ?? ''), routineId: typeof d.get('routineId') === 'string' ? d.get('routineId') : null }))
@@ -395,7 +396,10 @@ export const homeReminders = onSchedule({ schedule: '0 20 * * *', timeZone: 'Eur
   // Entrenos: «mañana toca gimnasio» y, los domingos, cómo ha ido la semana (con la racha).
   {
     const training = await loadTraining(730)
-    for (const push of trainingPushes(training.plans, training.routines, training.workouts, new Date())) await send({ ...push, kind: 'reminder' })
+    // María no está en Nitakitos: sus avisos van a bbs (bbsDevices).
+    for (const push of trainingPushes(training.plans, training.routines, training.workouts, new Date()))
+      if (push.to === 'maria') await sendBbs({ ...push, to: 'maria', kind: 'reminder' })
+      else await send({ ...push, to: push.to, kind: 'reminder' })
   }
 
   // Retos de entreno: el día después de acabar, cómo ha quedado (a los que participan).
@@ -407,10 +411,12 @@ export const homeReminders = onSchedule({ schedule: '0 20 * * *', timeZone: 'Eur
       const from = cs.reduce((a, c) => (c.from < a ? c.from : a), yesterday)
       const ws: ChallengeWorkout[] = (await db.collection('workouts').where('date', '>=', from).get()).docs.map((d) => {
         const x = d.data()
-        return { owner: x.owner === 'kitos' ? 'kitos' : 'nita', date: String(x.date ?? ''), duration: typeof x.duration === 'number' ? x.duration : null, with: x.with === 'nita' || x.with === 'kitos' ? x.with : null, entries: Array.isArray(x.entries) ? x.entries : [] }
+        return { owner: x.owner === 'kitos' || x.owner === 'maria' ? x.owner : 'nita', date: String(x.date ?? ''), duration: typeof x.duration === 'number' ? x.duration : null, with: x.with === 'nita' || x.with === 'kitos' || x.with === 'maria' ? x.with : null, entries: Array.isArray(x.entries) ? x.entries : [] }
       })
-      // María aún no tiene Entrenos ni avisos en Nitakitos: de momento, solo a la pareja.
-      for (const push of challengePushes(cs, ws, t)) if (push.to !== 'maria') await send({ ...push, to: push.to, kind: 'reminder' })
+      // María no está en Nitakitos: sus avisos van a bbs.
+      for (const push of challengePushes(cs, ws, t))
+        if (push.to === 'maria') await sendBbs({ ...push, to: 'maria', kind: 'reminder' })
+        else await send({ ...push, to: push.to, kind: 'reminder' })
     }
   }
 

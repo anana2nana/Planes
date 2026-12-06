@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// 🔒 Solo vosotros dos podéis leer o escribir (y María, solo en lo de bbs: ver isBbs() abajo).
+// 🔒 Solo vosotros dos podéis leer o escribir (y María, solo en lo de bbs y en Entrenos: ver isBbs() abajo).
 // ⚠️ Cambia estos emails por los vuestros (los mismos que en VITE_NITA_EMAIL / VITE_KITOS_EMAIL / VITE_MARIA_EMAIL).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -54,6 +54,15 @@ service cloud.firestore {
 
     match /config/{docId} {
       allow read, write: if isCouple();
+    }
+    // Entrenos (también de María, desde bbs): el plan y los favoritos de cada uno van en
+    // config/training y config/exerciseFavs; cada uno solo toca su parte.
+    match /config/{docId} {
+      allow read: if isBbs() && docId in ['training', 'exerciseFavs'];
+      allow create: if isBbs() && docId in ['training', 'exerciseFavs']
+        && request.resource.data.keys().hasOnly([bbsMe()]);
+      allow update: if isBbs() && docId in ['training', 'exerciseFavs']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([bbsMe()]);
     }
 
     // Casa (cooperativa MEROE): configuración, plan de pagos y ahorros.
@@ -224,31 +233,31 @@ service cloud.firestore {
 
     // Salud: rutinas y entrenos (los ven los dos; cada uno toca los suyos).
     match /routines/{routineId} {
-      allow read: if isCouple();
-      allow delete: if isCouple() && resource.data.owner == me();
-      allow create, update: if isCouple()
-        && request.resource.data.owner == me()
-        && (resource == null || resource.data.owner == me())
+      allow read: if isBbs();
+      allow delete: if isBbs() && resource.data.owner == bbsMe();
+      allow create, update: if isBbs()
+        && request.resource.data.owner == bbsMe()
+        && (resource == null || resource.data.owner == bbsMe())
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
         && request.resource.data.exercises is list && request.resource.data.exercises.size() <= 40;
     }
     match /workouts/{workoutId} {
-      allow read: if isCouple();
-      allow delete: if isCouple() && resource.data.owner == me();
-      allow create, update: if isCouple()
-        && request.resource.data.owner == me()
-        && (resource == null || resource.data.owner == me())
+      allow read: if isBbs();
+      allow delete: if isBbs() && resource.data.owner == bbsMe();
+      allow create, update: if isBbs()
+        && request.resource.data.owner == bbsMe()
+        && (resource == null || resource.data.owner == bbsMe())
         && request.resource.data.date is string && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && request.resource.data.entries is list && request.resource.data.entries.size() <= 40;
     }
     // Retos de entreno: los ven los dos; cada uno crea, cambia y borra los suyos.
     match /challenges/{challengeId} {
-      allow read: if isCouple();
-      allow delete: if isCouple() && resource.data.createdBy == me();
-      allow create, update: if isCouple()
-        && request.resource.data.createdBy == me()
-        && (resource == null || resource.data.createdBy == me())
+      allow read: if isBbs();
+      allow delete: if isBbs() && resource.data.createdBy == bbsMe();
+      allow create, update: if isBbs()
+        && request.resource.data.createdBy == bbsMe()
+        && (resource == null || resource.data.createdBy == bbsMe())
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
         && request.resource.data.from is string && request.resource.data.from.matches('^\\d{4}-\\d{2}-\\d{2}$')
@@ -258,8 +267,8 @@ service cloud.firestore {
     }
     // Base de ejercicios: los vuestros y vuestras fotos de las máquinas (los favoritos van en config/exerciseFavs).
     match /exercises/{exerciseId} {
-      allow read, delete: if isCouple();
-      allow create, update: if isCouple()
+      allow read, delete: if isBbs();
+      allow create, update: if isBbs()
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
         && (request.resource.data.get('photo', null) == null

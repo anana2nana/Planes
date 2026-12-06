@@ -134,3 +134,10 @@ test('recuperar: un día fijo de otra rutina también cuenta como día de gimnas
   // Con la cinta fija del sábado, el sábado es «hoy toca», no «recuperar».
   assert.equal(catchUp({ ...plan, goal: 2 }, routines, [w('2026-12-07', 'd1')], 'nita', '2026-12-12'), null)
 })
+
+test('María (desde bbs) también recibe «mañana toca» con sus rutinas', () => {
+  const mr: RoutineLite[] = [...routines, { id: 'm1', owner: 'maria', name: 'Tonificación · Día 1', days: [] }]
+  const thu = new Date(2026, 11, 10, 20)
+  const p = trainingPushes({ nita: null, kitos: null, maria: { ...plan, days: [5] } }, mr, [], thu)
+  assert.deepEqual(p, [{ to: 'maria', title: '🏋️ Mañana toca gimnasio', body: 'Tonificación · Día 1 · llevas 0 de 2 esta semana', tag: 'training-tomorrow' }])
+})

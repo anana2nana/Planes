@@ -5,7 +5,7 @@
 
 import { findExercise, normName } from './exercises.ts'
 import { GROUPS, type Entry, type MuscleGroup, type Routine, type RoutineExercise, type Workout } from './fitness.ts'
-import type { PersonId } from './types.ts'
+import type { Athlete as PersonId } from './fitness.ts'
 
 export interface ImportResult {
   routines: (Omit<Routine, 'id'> & { id: string })[]

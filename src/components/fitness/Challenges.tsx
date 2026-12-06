@@ -15,7 +15,7 @@ import {
   type ChallengeWorkout,
 } from '../../lib/challenges'
 import { ymd, type Workout } from '../../lib/fitness'
-import type { PersonId } from '../../lib/types'
+import { ATHLETES, ATHLETE_NAME, athleteColor, type Athlete as PersonId } from '../../lib/fitness'
 import { BottomSheet } from '../BottomSheet'
 import { TrashIcon } from '../Icons'
 
@@ -27,18 +27,19 @@ const parse = (s: string) => {
   return new Date(y, m - 1, d)
 }
 const num = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as Intl.NumberFormatOptions)
-const color = (p: PersonId) => (p === 'nita' ? 'var(--color-nita)' : 'var(--color-kitos)')
+const color = athleteColor
 
 /** Retos entre vosotros, «entrenando juntos» y el ranking del mes (en Entrenos). */
 export function ChallengesSection({ me, workouts, onError }: { me: PersonId; workouts: Workout[]; onError: (m: string) => void }) {
-  const partner: PersonId = me === 'nita' ? 'kitos' : 'nita'
+  // Los demás que entrenan (María solo si ya ha apuntado algo).
+  const others = ATHLETES.filter((p) => p !== me && (p !== 'maria' || workouts.some((w) => w.owner === p)))
   const { challenges } = useChallenges()
   const [sheet, openSheet, closeSheet] = useSheetState<{ type: 'new' } | { type: 'show'; c: Challenge } | { type: 'ranking' }>()
   const [showOld, setShowOld] = useState(false)
   const today = ymd(new Date())
   const ws = workouts as ChallengeWorkout[]
   const monthFrom = `${today.slice(0, 7)}-01`
-  const together = useMemo(() => togetherDays(ws, me, partner, monthFrom, today), [ws, me, partner, monthFrom, today])
+  const together = useMemo(() => [...new Set(others.flatMap((o) => togetherDays(ws, me, o, monthFrom, today)))], [ws, me, others.join(), monthFrom, today]) // eslint-disable-line react-hooks/exhaustive-deps
   const mine = challenges.filter((c) => c.people.includes(me))
   const current = mine.filter((c) => c.to >= today)
   const old = mine.filter((c) => c.to < today)
@@ -93,7 +94,7 @@ export function ChallengesSection({ me, workouts, onError }: { me: PersonId; wor
       )}
       {showOld && old.map((c) => <ChallengeCard key={c.id} c={c} workouts={ws} today={today} onOpen={() => openSheet({ type: 'show', c })} />)}
 
-      {sheet?.type === 'new' && <NewChallenge me={me} partner={partner} today={today} onClose={closeSheet} onError={onError} />}
+      {sheet?.type === 'new' && <NewChallenge me={me} others={others} today={today} onClose={closeSheet} onError={onError} />}
       {sheet?.type === 'show' && (
         <BottomSheet open onClose={closeSheet} title={`${sheet.c.emoji} ${sheet.c.title}`}>
           <ChallengeDetail c={sheet.c} workouts={ws} today={today} canDelete={sheet.c.createdBy === me} onDelete={() => {
@@ -104,7 +105,7 @@ export function ChallengesSection({ me, workouts, onError }: { me: PersonId; wor
       )}
       {sheet?.type === 'ranking' && (
         <BottomSheet open onClose={closeSheet} title={`Ranking de ${monthFmt.format(parse(today))}`}>
-          <Ranking workouts={ws} people={[me, partner]} from={monthFrom} to={today} />
+          <Ranking workouts={ws} people={[me, ...others]} from={monthFrom} to={today} />
         </BottomSheet>
       )}
     </section>
@@ -214,17 +215,17 @@ const MODES: { v: ChallengeMode; label: string; hint: string }[] = [
 ]
 const METRICS: ChallengeMetric[] = ['days', 'minutes', 'sets', 'cardio', 'km']
 
-function NewChallenge({ me, partner, today, onClose, onError }: { me: PersonId; partner: PersonId; today: string; onClose: () => void; onError: (m: string) => void }) {
+function NewChallenge({ me, others, today, onClose, onError }: { me: PersonId; others: PersonId[]; today: string; onClose: () => void; onError: (m: string) => void }) {
   const templates = useMemo(() => challengeTemplates(today), [today])
   const [custom, setCustom] = useState(false)
-  const [d, setD] = useState<Omit<Challenge, 'id'>>(() => ({ ...templates[0], people: [me, partner], createdBy: me }))
+  const [d, setD] = useState<Omit<Challenge, 'id'>>(() => ({ ...templates[0], people: [me, ...others], createdBy: me }))
   const create = (c: Omit<Challenge, 'id'>) => {
     saveChallenge({ ...c, title: c.title.trim().slice(0, 80) || 'Reto', prize: c.prize.trim().slice(0, 120) }, onError)
     onError('🏆 ¡Reto creado!')
     onClose()
   }
   const needsTarget = d.mode !== 'versus'
-  const valid = d.title.trim() && d.from <= d.to && (!needsTarget || (d.target ?? 0) > 0)
+  const valid = d.title.trim() && d.from <= d.to && (!needsTarget || (d.target ?? 0) > 0) && d.people.length >= 2
   if (!custom)
     return (
       <BottomSheet open onClose={onClose} title="Nuevo reto">
@@ -233,7 +234,7 @@ function NewChallenge({ me, partner, today, onClose, onError }: { me: PersonId; 
             <button
               key={t.title}
               onClick={() => {
-                setD({ ...t, people: [me, partner], createdBy: me })
+                setD({ ...t, people: [me, ...others], createdBy: me })
                 setCustom(true)
               }}
               className="flex w-full items-center gap-3 rounded-2xl bg-stone-50 p-3 text-left active:scale-[0.99]"
@@ -273,6 +274,27 @@ function NewChallenge({ me, partner, today, onClose, onError }: { me: PersonId; 
           <input value={d.emoji} onChange={(e) => setD({ ...d, emoji: [...e.target.value].slice(-2).join('') || '🏆' })} aria-label="Emoji" className={`${field} w-14 text-center text-xl`} />
           <input value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} maxLength={80} aria-label="Nombre del reto" placeholder="Nombre del reto" className={field} />
         </div>
+        {others.length > 1 && (
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-muted">Quién juega</span>
+            <div className="flex flex-wrap gap-1.5">
+              {[me, ...others].map((p) => {
+                const on = d.people.includes(p)
+                return (
+                  <button
+                    key={p}
+                    aria-pressed={on}
+                    disabled={p === me}
+                    onClick={() => setD({ ...d, people: on ? d.people.filter((x) => x !== p) : [...d.people, p] })}
+                    className={`rounded-full px-3 py-1.5 text-xs font-bold ${on ? 'bg-ink text-cream' : 'bg-stone-100'}`}
+                  >
+                    {p === me ? 'Tú' : ATHLETE_NAME[p]}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
         <div>
           <span className="mb-1.5 block text-xs font-semibold text-muted">Cómo se gana</span>
           <div className="grid grid-cols-3 gap-1.5">
