@@ -117,11 +117,15 @@ function nextInPhase(from: Date, days: number[], anchor: Date, every: number): D
  * Mantiene la hora original. `anchor` es el día que tocaba antes de posponerlo:
  * el ritmo (día de la semana y semanas alternas) se cuenta desde ahí, no desde el día pospuesto.
  */
-export function nextOccurrence(due: Date, repeat: Repeat, now = new Date(), anchor: Date | null = null): Date | null {
+export function nextOccurrence(due: Date, repeat: Repeat, now = new Date(), anchor: Date | null = null, done = false): Date | null {
   const base = anchor ?? due
   const overdue = startOfDay(base).getTime() < startOfDay(now).getTime()
   const b = startOfDay(base)
-  let from = overdue ? startOfDay(now) : new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1)
+  // `done`: se acaba de completar. Si se hizo con retraso, la siguiente nunca cae el mismo día en que se ha hecho
+  // (el arenero de ayer limpiado hoy → al otro le toca mañana, no «hoy», que le saldría ya como atrasado).
+  // Las citas que mueve el servidor (sin `done`) sí pueden caer hoy.
+  const n = startOfDay(now)
+  let from = overdue ? (done ? new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) : n) : new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1)
   // Si estaba pospuesto, nunca antes (ni el mismo día) que el día al que se pospuso.
   if (anchor && startOfDay(due).getTime() >= from.getTime()) from = new Date(due.getFullYear(), due.getMonth(), due.getDate() + 1)
   const step = monthStep(repeat)

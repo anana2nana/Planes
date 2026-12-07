@@ -138,7 +138,7 @@ export function toggleDone(
   let nextAssignee: Assignee = plan.assignee
   const alreadySpawned = allPlans.some((p) => p.spawnedFrom === plan.id)
   if (done && plan.kind !== 'event' && plan.repeat && plan.dueAt && !alreadySpawned) {
-    next = nextOccurrence(plan.dueAt.toDate(), plan.repeat, new Date(), plan.anchorAt?.toDate() ?? null)
+    next = nextOccurrence(plan.dueAt.toDate(), plan.repeat, new Date(), plan.anchorAt?.toDate() ?? null, true)
     // Turnos: la siguiente vez le toca a la otra persona.
     if (plan.repeat.rotate && plan.assignee !== 'both' && !plan.groupId) nextAssignee = partnerOf(plan.assignee)
     if (next) {

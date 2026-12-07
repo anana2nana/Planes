@@ -69,3 +69,15 @@ test('cada mes, cada 3 o 6 meses y cada año', () => {
   assert.deepEqual(parseRepeat({ days: [], months: 6, rotate: true }), { days: [], yearly: false, rotate: true, months: 6 })
   assert.equal(parseRepeat({ days: [], months: 5 }), null)
 })
+
+test('hecha con retraso: la siguiente no cae el mismo día en que se hace', () => {
+  const daily = { days: [0, 1, 2, 3, 4, 5, 6], yearly: false, rotate: true }
+  // El arenero de ayer (domingo 6 dic) limpiado hoy lunes 7 a las 20:00 → al otro le toca el martes 8, no hoy
+  assert.equal(ymd(nextOccurrence(at('2026-12-06'), daily, at('2026-12-07'), null, true)), '2026-12-08')
+  // Hecha a tiempo, igual que siempre: la de hoy → mañana
+  assert.equal(ymd(nextOccurrence(at('2026-12-07'), daily, at('2026-12-07'), null, true)), '2026-12-08')
+  // Lunes y jueves: la del lunes hecha el jueves → el lunes siguiente (la del jueves ya está hecha)
+  assert.equal(ymd(nextOccurrence(at('2026-12-07'), { days: [1, 4], yearly: false, rotate: true }, at('2026-12-10'), null, true)), '2026-12-14')
+  // El servidor moviendo una cita diaria que pasó ayer: sí cae hoy
+  assert.equal(ymd(nextOccurrence(at('2026-12-06'), daily, at('2026-12-07'))), '2026-12-07')
+})
