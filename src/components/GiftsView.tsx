@@ -66,6 +66,12 @@ export function GiftsView({ me, onError }: { me: PersonId; onError: (m: string) 
           })}
         </div>
       </div>
+      <button
+        onClick={() => openSheet(emptyGift({ occasion: upcoming[0]?.id ?? 'otra' }))}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]"
+      >
+        <PlusIcon className="size-4" /> Apuntar idea de regalo
+      </button>
 
       {!birthdays[partner] && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-3xl bg-surface p-4 shadow-[0_4px_16px_-6px_rgba(42,34,51,0.08)]">
@@ -95,13 +101,6 @@ export function GiftsView({ me, onError }: { me: PersonId; onError: (m: string) 
           </section>
         ))
       )}
-
-      <button
-        onClick={() => openSheet(emptyGift({ occasion: upcoming[0]?.id ?? 'otra' }))}
-        className="flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-stone-200 py-3.5 text-sm font-bold text-muted active:scale-[0.99]"
-      >
-        <PlusIcon className="size-4" /> Apuntar idea de regalo
-      </button>
 
       {given.length > 0 && (
         <section>

@@ -7,7 +7,7 @@ import type { PersonId } from '../../lib/types'
 import { Avatar } from '../Avatar'
 import { AssigneePicker } from '../Pickers'
 import { BottomSheet } from '../BottomSheet'
-import { CheckIcon, PlusIcon, TrashIcon } from '../Icons'
+import { CheckIcon, TrashIcon } from '../Icons'
 import { LineChart } from './Charts'
 import { Card, Label, NumberField, SectionTitle } from './ui'
 
@@ -69,7 +69,17 @@ export function PetView({ me, onError }: { me: PersonId; onError: (m: string) =>
 
       {/* Cuidados */}
       <section>
-        <SectionTitle>Cuidados</SectionTitle>
+        <SectionTitle
+          right={
+            care.length > 0 && (
+              <button onClick={() => openSheet({ type: 'care', item: null })} className="tap text-xs font-bold text-both">
+                + Añadir cuidado
+              </button>
+            )
+          }
+        >
+          Cuidados
+        </SectionTitle>
         {care.length === 0 ? (
           <Card className="space-y-3 text-center">
             <p className="text-sm text-muted">Apunta sus cuidados y os avisaremos la víspera de cada uno.</p>
@@ -121,21 +131,13 @@ export function PetView({ me, onError }: { me: PersonId; onError: (m: string) =>
             })}
           </div>
         )}
-        {care.length > 0 && (
-          <button
-            onClick={() => openSheet({ type: 'care', item: null })}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-stone-200 py-3 text-sm font-bold text-muted active:scale-[0.99]"
-          >
-            <PlusIcon className="size-4" /> Añadir cuidado
-          </button>
-        )}
       </section>
 
       {/* Peso */}
       <section>
         <SectionTitle
           right={
-            <button onClick={() => openSheet({ type: 'weight' })} className="text-xs font-bold text-both">
+            <button onClick={() => openSheet({ type: 'weight' })} className="tap text-xs font-bold text-both">
               + Apuntar peso
             </button>
           }

@@ -137,7 +137,7 @@ export function MortgageView({
         <section>
           <SectionTitle
             right={
-              <button onClick={doRefresh} disabled={refreshing} className="text-xs font-bold text-both disabled:opacity-50">
+              <button onClick={doRefresh} disabled={refreshing} className="tap text-xs font-bold text-both disabled:opacity-50">
                 {refreshing ? 'Actualizando…' : 'Actualizar'}
               </button>
             }

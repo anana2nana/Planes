@@ -23,7 +23,20 @@ import { AreaTitle } from '../hub/Tile'
 
 export type Go = (area: 'agenda' | 'hogar' | 'bienestar' | 'nosotros', section?: string) => void
 
-const dayFmt = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' })
+const wdFmt = new Intl.DateTimeFormat('es-ES', { weekday: 'short' })
+/** Día de «Próximos días»: «Hoy», «Mañana» o el día de la semana con el número debajo (no «Mar 8», que parece marzo). */
+function DayLabel({ date }: { date: Date }) {
+  const t = new Date()
+  const diff = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() - new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime()) / 86_400_000)
+  if (diff === 0 || diff === 1)
+    return <span className="w-12 shrink-0 text-xs font-bold text-muted">{diff === 0 ? 'Hoy' : 'Mañana'}</span>
+  return (
+    <span className="flex w-12 shrink-0 flex-col leading-tight text-muted">
+      <span className="text-[11px] font-semibold capitalize">{wdFmt.format(date).replace('.', '')}</span>
+      <span className="text-sm font-extrabold text-ink">{date.getDate()}</span>
+    </span>
+  )
+}
 const timeFmt = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' })
 const EMOJI = { plan: '💞', task: '🧹' }
 
@@ -138,7 +151,7 @@ export function HoyView({ plans, me, onOpen, onToast, go }: { plans: Plan[]; me:
       <section>
         <div className="flex items-baseline justify-between">
           <AreaTitle>Próximos días</AreaTitle>
-          <button onClick={() => go('agenda', 'calendario')} className="flex items-center gap-1 text-xs font-bold text-both">
+          <button onClick={() => go('agenda', 'calendario')} className="tap flex items-center gap-1 text-xs font-bold text-both">
             Calendario <ChevronIcon className="size-3" />
           </button>
         </div>
@@ -152,7 +165,7 @@ export function HoyView({ plans, me, onOpen, onToast, go }: { plans: Plan[]; me:
                 x ? (
                   <li key={x.key}>
                     <button onClick={() => go(x.area, x.section)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-stone-50">
-                      <span className="w-12 shrink-0 text-xs font-bold capitalize text-muted">{dayFmt.format(new Date(x.date + 'T12:00'))}</span>
+                      <DayLabel date={new Date(x.date + 'T12:00')} />
                       <span aria-hidden>{x.emoji}</span>
                       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{x.title}</span>
                       <span className="truncate text-[11px] text-muted">{x.detail}</span>
@@ -161,7 +174,7 @@ export function HoyView({ plans, me, onOpen, onToast, go }: { plans: Plan[]; me:
                 ) : (
                   <li key={p!.id}>
                     <button onClick={() => onOpen(p!)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-stone-50">
-                      <span className="w-12 shrink-0 text-xs font-bold capitalize text-muted">{dayFmt.format(p!.dueAt!.toDate())}</span>
+                      <DayLabel date={p!.dueAt!.toDate()} />
                       <span aria-hidden>{p!.kind === 'event' ? eventEmoji(!!p!.repeat?.yearly) : EMOJI[p!.kind as 'plan' | 'task']}</span>
                       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{p!.title}</span>
                       {!p!.allDay && <span className="tabular text-xs text-muted">{timeFmt.format(p!.dueAt!.toDate())}</span>}

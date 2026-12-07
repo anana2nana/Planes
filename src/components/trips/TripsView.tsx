@@ -68,6 +68,9 @@ export function TripsView({ me, onError }: { me: PersonId; onError: (m: string) 
 
   return (
     <div className="space-y-4">
+      <button onClick={() => openSheet(emptyTrip())} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]">
+        <PlusIcon className="size-4" /> Nuevo viaje
+      </button>
       {loading ? (
         <div className="h-40 animate-pulse rounded-3xl bg-surface/70" />
       ) : trips.length === 0 ? (
@@ -81,10 +84,6 @@ export function TripsView({ me, onError }: { me: PersonId; onError: (m: string) 
           ))}
         </ul>
       )}
-
-      <button onClick={() => openSheet(emptyTrip())} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 font-bold text-cream active:scale-[0.99]">
-        <PlusIcon className="size-4" /> Nuevo viaje
-      </button>
 
       <button onClick={() => setMap((v) => !v)} className={`${card} flex w-full items-center gap-3 text-left`}>
         <span className="text-2xl" aria-hidden>

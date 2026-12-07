@@ -93,6 +93,9 @@ export function PapersView({ me, onError, only }: { me: PersonId; onError: (m: s
 
   return (
     <div className="space-y-4">
+      <button onClick={() => openSheet(emptyPaper({ kind: only?.[0] ?? (kind === 'all' ? 'garantia' : kind) }))} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]">
+        <PlusIcon className="size-4" /> Añadir
+      </button>
       {!only && kinds.length > 1 && (
         <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
           {(['all', ...kinds] as const).map((k) => (
@@ -138,16 +141,12 @@ export function PapersView({ me, onError, only }: { me: PersonId; onError: (m: s
         <p className="rounded-3xl bg-surface/70 p-5 text-center text-sm text-muted">Haz una foto a los tickets de lo que compréis (electrodomésticos, muebles…) y apunta cuándo caducan el DNI, el pasaporte o los seguros. Os aviso antes de que venzan.</p>
       )}
 
-      <button onClick={() => openSheet(emptyPaper({ kind: only?.[0] ?? (kind === 'all' ? 'garantia' : kind) }))} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 font-bold text-cream active:scale-[0.99]">
-        <PlusIcon className="size-4" /> Añadir
-      </button>
-
       {templates.length > 0 && (
         <div>
           <p className="mb-1.5 px-1 text-xs font-semibold text-muted">Rápido:</p>
           <div className="flex flex-wrap gap-1.5">
             {templates.map((t) => (
-              <button key={`${t.title}-${t.owner}`} onClick={() => openSheet(emptyPaper(t))} className="rounded-full bg-surface px-3 py-1.5 text-xs font-semibold shadow-sm active:scale-95">
+              <button key={`${t.title}-${t.owner}`} onClick={() => openSheet(emptyPaper(t))} className="rounded-full bg-surface px-3 py-2.5 text-xs font-semibold shadow-sm active:scale-95">
                 {PAPER_KINDS[t.kind!].emoji} {t.title}
                 {t.owner && t.owner !== 'both' && ` de ${t.owner === 'nita' ? 'Nita' : 'Kitos'}`}
               </button>

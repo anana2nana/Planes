@@ -408,7 +408,7 @@ function StepEditor({ n, step, onChange, onUp, onDown, onDelete }: { n: number; 
         </div>
       )}
       <div className="flex items-center justify-between">
-        <button type="button" onClick={() => setMore((v) => !v)} className="text-xs font-bold text-both">
+        <button type="button" onClick={() => setMore((v) => !v)} className="tap text-xs font-bold text-both">
           {more ? 'Menos detalles' : '+ Señal, si falla, técnica, temporizador'}
         </button>
         <div className="flex gap-1">

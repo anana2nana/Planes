@@ -116,6 +116,29 @@ export function RecipesView({ me, onError }: { me: PersonId; onError: (m: string
 
   return (
     <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          onClick={() => setEditing(emptyRecipe())}
+          className="flex items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]"
+        >
+          <PlusIcon className="size-4" /> Nueva receta
+        </button>
+        <label
+          className={`flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99] ${importing ? 'animate-pulse' : ''}`}
+        >
+          📥 {importing ? 'Importando…' : 'Importar HTML'}
+          <input
+            ref={file}
+            type="file"
+            accept=".html,.htm,text/html"
+            multiple
+            className="sr-only"
+            disabled={importing}
+            onChange={(e) => importFiles(e.target.files)}
+            aria-label="Importar recetas en HTML"
+          />
+        </label>
+      </div>
       {recipes.length > 0 && (
         <div className="space-y-2">
           <div className="flex gap-2">
@@ -261,29 +284,6 @@ export function RecipesView({ me, onError }: { me: PersonId; onError: (m: string
           {(query || filter !== 'all' || cat !== 'all') && shown.length === 0 && <p className="py-6 text-center text-sm text-muted">No hay ninguna así{query ? ` con «${q}»` : ''}.</p>}
         </>
       )}
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          onClick={() => setEditing(emptyRecipe())}
-          className="flex items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-stone-200 py-3.5 text-sm font-bold text-muted active:scale-[0.99]"
-        >
-          <PlusIcon className="size-4" /> Nueva receta
-        </button>
-        <label
-          className={`flex cursor-pointer items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-stone-200 py-3.5 text-sm font-bold text-muted active:scale-[0.99] ${importing ? 'animate-pulse' : ''}`}
-        >
-          📥 {importing ? 'Importando…' : 'Importar HTML'}
-          <input
-            ref={file}
-            type="file"
-            accept=".html,.htm,text/html"
-            multiple
-            className="sr-only"
-            disabled={importing}
-            onChange={(e) => importFiles(e.target.files)}
-            aria-label="Importar recetas en HTML"
-          />
-        </label>
-      </div>
 
       {current && <RecipeCook recipe={current} me={me} allLists={allLists} onClose={() => setCooking(null)} onEdit={() => setEditing(toRecipeDraft(current))} onToast={onError} />}
       {editing && <RecipeEditor draft={editing} me={me} onClose={() => setEditing(null)} onError={onError} />}

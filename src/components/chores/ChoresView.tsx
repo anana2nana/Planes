@@ -8,7 +8,7 @@ import { PEOPLE } from '../../lib/people'
 import type { PersonId } from '../../lib/types'
 import { Avatar } from '../Avatar'
 import { BottomSheet } from '../BottomSheet'
-import { CloseIcon, PlusIcon, TrashIcon } from '../Icons'
+import { CloseIcon, TrashIcon } from '../Icons'
 
 type Doc = { id?: string } & Record<string, unknown>
 const who = (v: unknown): Who => (v === 'kitos' ? 'kitos' : 'nita')
@@ -223,7 +223,12 @@ export function ChoresView({ me, onError }: { me: PersonId; onError: (m: string)
       {/* Tareas y sus puntos */}
       {chores.length > 0 && (
         <section>
-          <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-muted">Tareas del reto y sus puntos</h2>
+          <div className="mb-2 flex items-baseline justify-between px-1">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-muted">Tareas del reto y sus puntos</h2>
+            <button onClick={() => openSheet({ type: 'chore', chore: null })} className="tap text-xs font-bold text-both">
+              + Añadir tarea
+            </button>
+          </div>
           <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-surface shadow-[0_4px_16px_-6px_rgba(42,34,51,0.08)]">
             {sorted.map((c) => (
               <li key={c.id}>
@@ -242,12 +247,6 @@ export function ChoresView({ me, onError }: { me: PersonId; onError: (m: string)
               </li>
             ))}
           </ul>
-          <button
-            onClick={() => openSheet({ type: 'chore', chore: null })}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-stone-200 py-3 text-sm font-bold text-muted"
-          >
-            <PlusIcon className="size-4" /> Añadir tarea al reto
-          </button>
         </section>
       )}
 

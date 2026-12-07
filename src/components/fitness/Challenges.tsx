@@ -48,7 +48,7 @@ export function ChallengesSection({ me, workouts, onError }: { me: PersonId; wor
     <section className="space-y-2">
       <div className="flex items-baseline justify-between px-1">
         <h2 className="text-xs font-bold uppercase tracking-wider text-muted">Retos</h2>
-        <button onClick={() => openSheet({ type: 'new' })} className="text-xs font-bold text-both">
+        <button onClick={() => openSheet({ type: 'new' })} className="tap text-xs font-bold text-both">
           + Nuevo reto
         </button>
       </div>

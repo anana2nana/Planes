@@ -149,6 +149,12 @@ export function IdeasView({
       </div>
 
       {/* Lista */}
+      <button
+        onClick={() => openSheet('new')}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]"
+      >
+        <PlusIcon className="size-4" /> Añadir idea
+      </button>
       <div className="space-y-2.5">
         {pending.map((i) => (
           <IdeaCard key={i.id} idea={i} onOpen={() => openSheet(i)} />
@@ -169,12 +175,6 @@ export function IdeasView({
               <span className="text-xs font-bold text-both">Ir →</span>
             </button>
           ))}
-        <button
-          onClick={() => openSheet('new')}
-          className="flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-stone-200 py-3.5 text-sm font-bold text-muted active:scale-[0.99]"
-        >
-          <PlusIcon className="size-4" /> Añadir idea
-        </button>
       </div>
 
       {done.length > 0 && (

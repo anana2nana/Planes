@@ -50,6 +50,12 @@ export function MediaView({ me, onError }: { me: PersonId; onError: (m: string) 
 
   return (
     <div className="space-y-4">
+      <button
+        onClick={() => openSheet(emptyMedia({ status, kind: kind === 'all' ? 'peli' : kind, finishedAt: status === 'done' ? today() : null }))}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]"
+      >
+        <PlusIcon className="size-4" /> Añadir
+      </button>
       <div className="grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1" role="tablist" aria-label="Lista">
         {(['want', 'doing', 'done'] as MediaStatus[]).map((s) => (
           <button key={s} role="tab" aria-selected={status === s} onClick={() => setStatus(s)} className={`h-10 rounded-xl text-sm font-bold ${status === s ? 'bg-surface shadow-sm' : 'text-muted'}`}>
@@ -85,13 +91,6 @@ export function MediaView({ me, onError }: { me: PersonId; onError: (m: string) 
           ))}
         </div>
       )}
-
-      <button
-        onClick={() => openSheet(emptyMedia({ status, kind: kind === 'all' ? 'peli' : kind, finishedAt: status === 'done' ? today() : null }))}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 font-bold text-cream active:scale-[0.99]"
-      >
-        <PlusIcon className="size-4" /> Añadir
-      </button>
 
       {sheet && <MediaSheet draft={sheet} me={me} onClose={closeSheet} onError={onError} />}
     </div>

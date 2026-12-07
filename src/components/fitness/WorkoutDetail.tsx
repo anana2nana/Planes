@@ -75,7 +75,7 @@ export function WorkoutDetail({ workout: w, history, saved, onEdit, onClose, onE
             📋 Copiar para ChatGPT
           </button>
           <p className="text-xs text-muted">Copia una tabla con cada ejercicio, las series y la vez anterior, lista para pegar en ChatGPT y pedirle consejo.</p>
-          <button onClick={() => setShowText((v) => !v)} className="text-xs font-bold text-muted">
+          <button onClick={() => setShowText((v) => !v)} className="tap text-xs font-bold text-muted">
             {showText ? 'Ocultar el texto' : 'Ver el texto'}
           </button>
           {showText && <pre className="max-h-80 select-text overflow-auto whitespace-pre-wrap rounded-xl bg-stone-50 p-3 text-[11px] leading-snug">{workoutText(w, history, { prompt: true })}</pre>}

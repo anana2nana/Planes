@@ -70,6 +70,9 @@ export function UpkeepView({ me, area, onError }: { me: PersonId; area: UpkeepAr
 
   return (
     <div className="space-y-3">
+      <button onClick={() => openSheet({ area })} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]">
+        <PlusIcon className="size-4" /> Añadir
+      </button>
       {loading ? (
         <div className="h-32 animate-pulse rounded-3xl bg-surface/70" />
       ) : list.length === 0 ? (
@@ -91,13 +94,10 @@ export function UpkeepView({ me, area, onError }: { me: PersonId; area: UpkeepAr
           ))}
         </ul>
       )}
-      <button onClick={() => openSheet({ area })} className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-stone-200 py-3 text-sm font-bold text-muted">
-        <PlusIcon className="size-4" /> Añadir
-      </button>
       {templates.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {templates.map((t) => (
-            <button key={t.title} onClick={() => openSheet({ area, title: t.title, every: t.every })} className="rounded-full bg-surface px-3 py-1.5 text-xs font-semibold shadow-sm active:scale-95">
+            <button key={t.title} onClick={() => openSheet({ area, title: t.title, every: t.every })} className="rounded-full bg-surface px-3 py-2.5 text-xs font-semibold shadow-sm active:scale-95">
               + {t.title}
             </button>
           ))}

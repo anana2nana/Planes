@@ -1,4 +1,6 @@
+import type { CSSProperties } from 'react'
 import { PEOPLE } from '../lib/people'
+import { deepen } from '../lib/colors'
 import type { Plan, PersonId, PriorityConfig, Tag } from '../lib/types'
 import { Avatar } from './Avatar'
 import { DueChip } from './Countdown'
@@ -43,7 +45,7 @@ export function PlanCard({ plan, me, tagsById, priorities, siblings, onOpen, onT
         onClick={() => onToggle(plan)}
         aria-label={plan.done ? 'Marcar como pendiente' : 'Marcar como hecho'}
         aria-pressed={plan.done}
-        className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-full border-2 transition active:scale-90 ${
+        className={`tap mt-0.5 grid size-7 shrink-0 place-items-center rounded-full border-2 transition active:scale-90 ${
           plan.done ? `${person.solid} border-transparent text-white` : 'border-stone-300 hover:border-stone-400'
         }`}
       >
@@ -58,10 +60,11 @@ export function PlanCard({ plan, me, tagsById, priorities, siblings, onOpen, onT
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {!isEvent && (
+          {/* «Media» es lo normal: no hace falta decirlo (la barra de color sigue a la izquierda). */}
+          {!isEvent && plan.priority !== 'medium' && (
             <span
-              className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold"
-              style={{ background: `${priority.color}1f`, color: priority.color }}
+              className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold text-(--pc) dark:text-(--pcd)"
+              style={{ background: `${priority.color}1f`, '--pc': deepen(priority.color), '--pcd': priority.color } as CSSProperties}
             >
               {priority.label}
             </span>

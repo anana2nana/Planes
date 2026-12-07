@@ -6,7 +6,7 @@ import { deleteFund, saveFund, saveHomeConfig } from '../../services/home'
 import { useSheetState } from '../../hooks/useSheetState'
 import { Avatar } from '../Avatar'
 import { BottomSheet } from '../BottomSheet'
-import { PlusIcon, TrashIcon } from '../Icons'
+import { TrashIcon } from '../Icons'
 import { Card, Label, NumberField, SectionTitle } from './ui'
 
 const STATUS = {
@@ -105,7 +105,16 @@ export function SavingsView({
 
       {/* Fondos */}
       <section>
-        <SectionTitle right={<span className="text-xs text-muted">Actualizadlo de vez en cuando</span>}>Dónde está el dinero</SectionTitle>
+        <SectionTitle
+          right={
+            <button onClick={() => setEditing('new')} className="tap text-xs font-bold text-both">
+              + Añadir dinero
+            </button>
+          }
+        >
+          Dónde está el dinero
+        </SectionTitle>
+        <p className="-mt-1 mb-2 px-1 text-xs text-muted">Actualizadlo de vez en cuando.</p>
         {myStale.length > 0 && (
           <p className="mb-2 rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
             {PEOPLE[me].name}, hace más de un mes que no actualizas {myStale.length === 1 ? `«${myStale[0].name}»` : 'tus cuentas'}. Toca para poner lo que hay ahora.
@@ -124,12 +133,6 @@ export function SavingsView({
           ))}
           {funds.length === 0 && <p className="px-4 py-3 text-sm text-muted">Añade vuestras cuentas o ahorros (p. ej. «Cuenta común», «Openbank»…).</p>}
         </div>
-        <button
-          onClick={() => setEditing('new')}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-stone-200 py-3 text-sm font-bold text-muted active:scale-[0.99]"
-        >
-          <PlusIcon className="size-4" /> Añadir dinero
-        </button>
       </section>
 
       {editing && <FundForm fund={editing === 'new' ? null : editing} me={me} onClose={closeEditing} onError={onError} />}

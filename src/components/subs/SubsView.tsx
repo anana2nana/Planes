@@ -72,6 +72,9 @@ export function SubsView({ me, onError }: { me: PersonId; onError: (m: string) =
 
   return (
     <div className="space-y-4">
+      <button onClick={() => openSheet(empty())} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]">
+        <PlusIcon className="size-4" /> Añadir
+      </button>
       {active.length > 0 && (
         <div className="rounded-3xl bg-surface p-4 shadow-[0_4px_16px_-6px_rgba(42,34,51,0.08)]">
           <p className="text-xs font-bold uppercase tracking-wider text-muted">Al mes</p>
@@ -119,13 +122,10 @@ export function SubsView({ me, onError }: { me: PersonId; onError: (m: string) =
         </ul>
       )}
 
-      <button onClick={() => openSheet(empty())} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 font-bold text-cream active:scale-[0.99]">
-        <PlusIcon className="size-4" /> Añadir
-      </button>
       {templates.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {templates.map((t) => (
-            <button key={t.name} onClick={() => openSheet(empty(t))} className="rounded-full bg-surface px-3 py-1.5 text-xs font-semibold shadow-sm active:scale-95">
+            <button key={t.name} onClick={() => openSheet(empty(t))} className="rounded-full bg-surface px-3 py-2.5 text-xs font-semibold shadow-sm active:scale-95">
               + {t.name}
             </button>
           ))}

@@ -159,12 +159,12 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
       <section className={card}>
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="flex items-center gap-1 font-extrabold">
-            <button onClick={() => setWeekOffset(weekOffset - 1)} aria-label="Semana anterior" className="grid size-7 place-items-center rounded-full bg-stone-100 text-sm">
+            <button onClick={() => setWeekOffset(weekOffset - 1)} aria-label="Semana anterior" className="tap grid size-7 place-items-center rounded-full bg-stone-100 text-sm">
               ‹
             </button>
             <span className="px-1">{weekOffset === 0 ? 'Esta semana' : weekOffset === -1 ? 'La semana pasada' : `Semana del ${dayFmt.format(parse(week[0])).replace(/^\S+ /, '')}`}</span>
             {weekOffset < 0 && (
-              <button onClick={() => setWeekOffset(weekOffset + 1)} aria-label="Semana siguiente" className="grid size-7 place-items-center rounded-full bg-stone-100 text-sm">
+              <button onClick={() => setWeekOffset(weekOffset + 1)} aria-label="Semana siguiente" className="tap grid size-7 place-items-center rounded-full bg-stone-100 text-sm">
                 ›
               </button>
             )}
@@ -272,7 +272,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
         <div className="flex items-baseline justify-between px-1">
           <h2 className="text-xs font-bold uppercase tracking-wider text-muted">Rutinas</h2>
           {isMe && (
-            <button onClick={() => openSheet({ type: 'routine', draft: emptyRoutine(me) })} className="flex items-center gap-1 text-xs font-bold text-both">
+            <button onClick={() => openSheet({ type: 'routine', draft: emptyRoutine(me) })} className="tap flex items-center gap-1 text-xs font-bold text-both">
               <PlusIcon className="size-3.5" /> Nueva
             </button>
           )}

@@ -47,6 +47,18 @@ export function formatCountdown(ms: number): string {
   return `${pad(m)}:${pad(s)}`
 }
 
+/**
+ * Lo que queda (o lo que lleva de retraso), en palabras y sin segundos:
+ * "en 25 min", "en 2 h 15 min", "en 3 días", "hace 2 h", "hace 1 día".
+ */
+export function formatLeft(ms: number): string {
+  const { d, h, m } = splitDuration(ms)
+  const amount =
+    d > 0 ? `${d} ${d === 1 ? 'día' : 'días'}` : h > 0 ? (m > 0 && h < 6 ? `${h} h ${m} min` : `${h} h`) : m > 0 ? `${m} min` : ''
+  if (!amount) return 'ahora'
+  return ms >= 0 ? `en ${amount}` : `hace ${amount}`
+}
+
 /** "en 3 días", "hace 2 h"… */
 export function formatRelative(ms: number): string {
   const { d, h, m } = splitDuration(ms)

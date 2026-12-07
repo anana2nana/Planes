@@ -59,6 +59,9 @@ export function SongsView({ me, onError }: { me: PersonId; onError: (m: string) 
   const list = [...items].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.createdAt - b.createdAt)
   return (
     <div className="space-y-3">
+      <button onClick={() => openSheet({ title: '', artist: '', story: '', date: null })} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]">
+        <PlusIcon className="size-4" /> Añadir canción
+      </button>
       {loading ? (
         <div className="h-32 animate-pulse rounded-3xl bg-surface/70" />
       ) : list.length === 0 ? (
@@ -86,9 +89,6 @@ export function SongsView({ me, onError }: { me: PersonId; onError: (m: string) 
           </div>
         ))
       )}
-      <button onClick={() => openSheet({ title: '', artist: '', story: '', date: null })} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 font-bold text-cream active:scale-[0.99]">
-        <PlusIcon className="size-4" /> Añadir canción
-      </button>
       {sheet && (
         <SongSheet
           draft={sheet}
@@ -158,6 +158,9 @@ export function MilestonesView({ me, since, onError }: { me: PersonId; since: st
   const list = timeline(items, since)
   return (
     <div className="space-y-4">
+      <button onClick={() => openSheet({ date: ymdOf(today), title: '', emoji: '⭐', text: '' })} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]">
+        <PlusIcon className="size-4" /> Añadir hito
+      </button>
       {loading ? (
         <div className="h-32 animate-pulse rounded-3xl bg-surface/70" />
       ) : list.length === 0 ? (
@@ -185,9 +188,6 @@ export function MilestonesView({ me, since, onError }: { me: PersonId; since: st
           })}
         </ol>
       )}
-      <button onClick={() => openSheet({ date: ymdOf(today), title: '', emoji: '⭐', text: '' })} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 font-bold text-cream active:scale-[0.99]">
-        <PlusIcon className="size-4" /> Añadir hito
-      </button>
       {sheet && <MilestoneSheet draft={sheet} me={me} onClose={closeSheet} onError={onError} />}
     </div>
   )

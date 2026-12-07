@@ -7,7 +7,7 @@
   /* Fondo de tarjetas y hojas (blanco; en modo oscuro, gris oscuro). */
   --color-surface: #ffffff;
   --color-ink: #2a2233;
-  --color-muted: #8a7f93;
+  --color-muted: #736879;
 
   --color-nita: #f43f5e;
   --color-nita-soft: #ffe4e8;
@@ -132,4 +132,21 @@ select {
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* En claro, el morado de los enlaces de texto («Calendario ›», «Ver todo») un poco más oscuro para que se lea bien. */
+@media not (prefers-color-scheme: dark) {
+  .text-both {
+    color: #6d28d9;
+  }
+}
+
+/* Amplía la zona que se puede tocar (≥ 44 px) sin cambiar cómo se ve: para botones pequeños («+ €», «+ cena», el círculo de hecho…). */
+@utility tap {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -10px -6px;
+  }
 }

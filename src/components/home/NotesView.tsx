@@ -29,6 +29,12 @@ export function NotesView({ me, onError, onToast }: { me: PersonId; onError: (m:
 
   return (
     <div className="space-y-4">
+      <button
+        onClick={() => openSheet({ emoji: '📝', title: '', body: '', pinned: false })}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]"
+      >
+        <PlusIcon className="size-4" /> Nueva nota
+      </button>
       {notes.length > 4 && (
         <input
           type="search"
@@ -74,13 +80,6 @@ export function NotesView({ me, onError, onToast }: { me: PersonId; onError: (m:
         ))}
         {q && shown.length === 0 && <p className="py-6 text-center text-sm text-muted">Nada con «{query}»</p>}
       </div>
-
-      <button
-        onClick={() => openSheet({ emoji: '📝', title: '', body: '', pinned: false })}
-        className="flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-stone-200 py-3.5 text-sm font-bold text-muted active:scale-[0.99]"
-      >
-        <PlusIcon className="size-4" /> Nueva nota
-      </button>
 
       {missing.length > 0 && !q && (
         <div>

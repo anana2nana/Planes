@@ -30,6 +30,12 @@ export function DiaryView({ me, onError, openId }: { me: PersonId; onError: (m: 
 
   return (
     <div className="space-y-5">
+      <button
+        onClick={() => setEditing({ draft: { title: '', date: ymd(today), kind: 'free', planId: null, place: null, text: '' }, thumb: null })}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]"
+      >
+        <PlusIcon className="size-4" /> Añadir un recuerdo
+      </button>
       {otd.length > 0 && (
         <button onClick={() => setViewing(otd[0].memory.id)} className="relative block w-full overflow-hidden rounded-[28px] text-left shadow-lg">
           {otd[0].memory.thumb ? <img src={otd[0].memory.thumb} alt="" className="h-44 w-full object-cover" /> : <div className="h-28 bg-gradient-to-br from-amber-300 to-rose-400" />}
@@ -67,13 +73,6 @@ export function DiaryView({ me, onError, openId }: { me: PersonId; onError: (m: 
           ))}
         </>
       )}
-
-      <button
-        onClick={() => setEditing({ draft: { title: '', date: ymd(today), kind: 'free', planId: null, place: null, text: '' }, thumb: null })}
-        className="flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-stone-200 py-3.5 text-sm font-bold text-muted active:scale-[0.99]"
-      >
-        <PlusIcon className="size-4" /> Añadir un recuerdo
-      </button>
 
       {current && <MemoryView memory={current} onClose={() => setViewing(null)} onEdit={() => setEditing({ draft: toMemoryDraft(current), thumb: current.thumb })} onError={onError} />}
       {editing && <MemorySheet draft={editing.draft} thumb={editing.thumb} me={me} onClose={() => setEditing(null)} onError={onError} />}

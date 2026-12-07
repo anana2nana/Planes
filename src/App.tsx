@@ -224,7 +224,7 @@ function Home({ user, me }: { user: User; me: PersonId }) {
         </div>
       </header>
 
-      <main className="px-4 pb-36 pt-2">
+      <main className="px-4 pb-44 pt-2">
         <ErrorBoundary inline key={`${tab}-${navKey}`}>
         {tab === 'hoy' ? (
           <HoyView plans={plans} me={me} onOpen={(p) => openSheet({ mode: 'edit', id: p.id })} onToast={setToast} go={go} />
@@ -328,7 +328,7 @@ function NavButton({ active, onClick, icon, label }: { active: boolean; onClick:
     <button
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
-      className={`flex flex-col items-center gap-1 py-1 text-[11px] font-bold transition ${active ? 'text-ink' : 'text-stone-400'}`}
+      className={`flex flex-col items-center gap-1 py-1 text-[11px] font-bold transition ${active ? 'text-ink' : 'text-muted'}`}
     >
       <span className={`grid h-8 w-12 place-items-center rounded-full transition ${active ? 'bg-both-soft text-both' : ''}`}>{icon}</span>
       {label}

@@ -59,7 +59,7 @@ export function FurnitureView({
           <section key={c}>
             <SectionTitle
               right={
-                <button onClick={() => onEditItem(null, c)} className="flex items-center gap-1 text-xs font-bold text-both">
+                <button onClick={() => onEditItem(null, c)} className="tap flex items-center gap-1 text-xs font-bold text-both">
                   <PlusIcon className="size-3.5" /> Añadir
                 </button>
               }

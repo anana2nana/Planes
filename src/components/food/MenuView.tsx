@@ -93,7 +93,7 @@ export function MenuView({ me, onToast }: { me: PersonId; onToast: (m: string) =
                     {isToday && <span className="ml-1.5 rounded-full bg-both px-2 py-0.5 text-[10px] font-bold uppercase text-white">Hoy</span>}
                   </h3>
                   {!slots.includes('cena') && (
-                    <button onClick={() => openSheet({ type: 'meal', draft: emptyMeal(date, 'cena'), existing: false })} className="text-xs font-bold text-muted">
+                    <button onClick={() => openSheet({ type: 'meal', draft: emptyMeal(date, 'cena'), existing: false })} className="tap text-xs font-bold text-muted">
                       + cena
                     </button>
                   )}
@@ -296,7 +296,7 @@ function MealSheet({
               <div className="flex flex-wrap items-center gap-2">
                 {nutrition.color || nutrition.kcal ? <ColorBadge color={nutrition.color} kcal={nutrition.kcal} /> : <span className="text-sm text-muted">Sin datos suficientes</span>}
                 <span className="text-xs text-muted">{nutrition.manual ? 'puesto a mano' : 'calculado'}</span>
-                <button type="button" onClick={() => setEditRecipe(true)} className="text-xs font-bold text-both">
+                <button type="button" onClick={() => setEditRecipe(true)} className="tap text-xs font-bold text-both">
                   Corregir en la receta
                 </button>
               </div>

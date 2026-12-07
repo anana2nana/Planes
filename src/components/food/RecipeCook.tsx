@@ -155,7 +155,7 @@ export function RecipeCook({ recipe, me, onClose, onEdit, onToast, allLists = []
           <section>
             <div className="mb-2 flex items-baseline justify-between">
               <h2 className="text-2xl font-extrabold">Ingredientes</h2>
-              <button onClick={toShopping} className="text-xs font-bold text-both">
+              <button onClick={toShopping} className="tap text-xs font-bold text-both">
                 🛒 A la compra
               </button>
             </div>

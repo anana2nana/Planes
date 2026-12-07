@@ -119,6 +119,13 @@ export function HealthView({ me, onError, plans = [], onOpenPlan }: { me: Person
     <div className="space-y-5">
       <p className="px-1 text-xs font-semibold text-muted">🔒 Lo de aquí solo lo ves tú. Las citas que están en la agenda (📅) también las ve {PEOPLE[partner].name}.</p>
       <ProfileCard me={me} onError={onError} />
+      <div className="flex flex-wrap gap-1.5">
+        {KIND_ORDER.map((k) => (
+          <button key={k} onClick={() => openSheet({ kind: k, date: k === 'medicacion' ? today : null, active: k === 'medicacion' })} className="flex items-center gap-1 rounded-full bg-surface px-3 py-2 text-sm font-semibold shadow-sm active:scale-95">
+            <PlusIcon className="size-3.5" /> {HEALTH_KINDS[k].emoji} {HEALTH_KINDS[k].label}
+          </button>
+        ))}
+      </div>
 
       <section className="space-y-2">
         <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-muted">Próximo</h2>
@@ -146,14 +153,6 @@ export function HealthView({ me, onError, plans = [], onOpenPlan }: { me: Person
           </ul>
         </section>
       )}
-
-      <div className="flex flex-wrap gap-1.5">
-        {KIND_ORDER.map((k) => (
-          <button key={k} onClick={() => openSheet({ kind: k, date: k === 'medicacion' ? today : null, active: k === 'medicacion' })} className="flex items-center gap-1 rounded-full bg-surface px-3 py-2 text-sm font-semibold shadow-sm active:scale-95">
-            <PlusIcon className="size-3.5" /> {HEALTH_KINDS[k].emoji} {HEALTH_KINDS[k].label}
-          </button>
-        ))}
-      </div>
 
       {history.length + agendaPast.length > 0 && (
         <section className="space-y-2">

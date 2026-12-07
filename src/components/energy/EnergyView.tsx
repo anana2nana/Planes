@@ -64,7 +64,7 @@ export function EnergyView({ me, onError }: { me: PersonId; onError: (m: string)
       <section className="space-y-3">
         <div className="flex items-baseline justify-between px-1">
           <h2 className="text-xs font-bold uppercase tracking-wider text-muted">💡 Luz · PVPC</h2>
-          <button onClick={refresh} disabled={busy} className="text-xs font-bold text-both disabled:opacity-40">
+          <button onClick={refresh} disabled={busy} className="tap text-xs font-bold text-both disabled:opacity-40">
             {busy ? 'Actualizando…' : '🔄 Actualizar'}
           </button>
         </div>

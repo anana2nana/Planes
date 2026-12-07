@@ -65,6 +65,9 @@ export function SpotsView({ me, onError, onPlan }: { me: PersonId; onError: (m: 
 
   return (
     <div className="space-y-4">
+      <button onClick={() => openSheet(emptySpot({ status, kind: kind === 'all' ? 'restaurante' : kind }))} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-3 text-sm font-bold text-both shadow-sm active:scale-[0.99]">
+        <PlusIcon className="size-4" /> Añadir sitio
+      </button>
       <div className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1" role="tablist" aria-label="Lista">
         {(['want', 'been'] as SpotStatus[]).map((s) => (
           <button key={s} role="tab" aria-selected={status === s} onClick={() => setStatus(s)} className={`h-10 rounded-xl text-sm font-bold ${status === s ? 'bg-surface shadow-sm' : 'text-muted'}`}>
@@ -108,10 +111,6 @@ export function SpotsView({ me, onError, onPlan }: { me: PersonId; onError: (m: 
           ))}
         </ul>
       )}
-
-      <button onClick={() => openSheet(emptySpot({ status, kind: kind === 'all' ? 'restaurante' : kind }))} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 font-bold text-cream active:scale-[0.99]">
-        <PlusIcon className="size-4" /> Añadir sitio
-      </button>
 
       {sheet && (
         <SpotSheet

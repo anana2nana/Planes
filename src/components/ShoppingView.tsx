@@ -231,7 +231,7 @@ function Row({ item, me, onOpen }: { item: ShoppingItem; me: PersonId; onOpen: (
         }}
         aria-label={item.done ? `Volver a poner ${item.name}` : `Marcar ${item.name} como comprado`}
         aria-pressed={item.done}
-        className={`grid size-7 shrink-0 place-items-center rounded-full border-2 transition active:scale-90 ${item.done ? 'border-transparent bg-emerald-500 text-white' : 'border-stone-300'}`}
+        className={`tap grid size-7 shrink-0 place-items-center rounded-full border-2 transition active:scale-90 ${item.done ? 'border-transparent bg-emerald-500 text-white' : 'border-stone-300'}`}
       >
         {item.done && <CheckIcon className="size-3.5 animate-pop" />}
       </button>
@@ -251,7 +251,7 @@ function Row({ item, me, onOpen }: { item: ShoppingItem; me: PersonId; onOpen: (
         <span className={`tabular shrink-0 text-sm font-bold ${item.done ? 'text-muted' : ''}`}>{eur(item.price * item.qty)}</span>
       ) : (
         !item.done && (
-          <button onClick={onOpen} className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-bold text-muted" aria-label={`Poner precio a ${item.name}`}>
+          <button onClick={onOpen} className="tap shrink-0 rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-muted" aria-label={`Poner precio a ${item.name}`}>
             + €
           </button>
         )
@@ -260,7 +260,7 @@ function Row({ item, me, onOpen }: { item: ShoppingItem; me: PersonId; onOpen: (
       <button
         onClick={() => deleteShoppingItem(item.id).catch(console.error)}
         aria-label={`Quitar ${item.name}`}
-        className="grid size-8 shrink-0 place-items-center rounded-full text-stone-300 active:bg-stone-100"
+        className="tap grid size-8 shrink-0 place-items-center rounded-full text-stone-400 active:bg-stone-100"
       >
         <CloseIcon className="size-4" />
       </button>
