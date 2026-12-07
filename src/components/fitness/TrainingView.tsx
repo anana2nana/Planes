@@ -218,9 +218,6 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
         </div>
       </section>
 
-      {/* Plan */}
-      <PlanCard plan={plan} isMe={isMe} name={PEOPLE[whose].name} upcoming={upcoming.filter((u) => u.date > today || !isMe).slice(0, 3)} today={today} onEdit={() => openSheet({ type: 'plan' })} />
-
       {/* Hoy */}
       {isMe && !live && (
         <div className="space-y-2">
@@ -267,6 +264,25 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
         </div>
       )}
 
+      {/* Accesos */}
+      <div className="grid grid-cols-3 gap-2">
+        {(
+          [
+            ['📚', 'Ejercicios', 'Fotos y máquinas', () => setLibrary(true)],
+            ['📈', isMe ? 'Tu progreso' : 'Progreso', monthRecords > 0 ? `🏆 ${monthRecords} este mes` : 'Gráficas y récords', () => setProgress(true)],
+            ['🏆', 'Retos', 'Y ranking del mes', () => document.getElementById('retos')?.scrollIntoView({ behavior: 'smooth' })],
+          ] as const
+        ).map(([emoji, label, sub, go]) => (
+          <button key={label} onClick={go} className={`${card} flex flex-col items-start gap-0.5 p-3 text-left active:scale-[0.98]`}>
+            <span className="text-2xl" aria-hidden>
+              {emoji}
+            </span>
+            <span className="text-sm font-extrabold leading-tight">{label}</span>
+            <span className="text-[11px] leading-tight text-muted">{sub}</span>
+          </button>
+        ))}
+      </div>
+
       {/* Rutinas */}
       <section className="space-y-2">
         <div className="flex items-baseline justify-between px-1">
@@ -301,42 +317,23 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
             ))}
           </div>
         )}
-        {isMe &&
-          routines.length > 0 &&
-          (showTemplates ? (
-            <Templates me={me} onError={onError} onDone={() => setShowTemplates(false)} />
-          ) : (
-            <button onClick={() => setShowTemplates(true)} className="w-full py-1 text-center text-xs font-bold text-both">
-              📋 Añadir desde una plantilla
-            </button>
-          ))}
+        {isMe && routines.length > 0 && showTemplates && <Templates me={me} onError={onError} onDone={() => setShowTemplates(false)} />}
         {isMe && (
-          <button onClick={() => setImporting(true)} className="w-full py-1 text-center text-xs font-bold text-both">
-            📥 Importar rutina e historial (de ChatGPT u otra app)
-          </button>
+          <div className="flex justify-center gap-4">
+            {routines.length > 0 && !showTemplates && (
+              <button onClick={() => setShowTemplates(true)} className="tap py-1 text-xs font-bold text-both">
+                📋 Desde una plantilla
+              </button>
+            )}
+            <button onClick={() => setImporting(true)} className="tap py-1 text-xs font-bold text-both">
+              📥 Importar (ChatGPT…)
+            </button>
+          </div>
         )}
-        <button onClick={() => setLibrary(true)} className={`${card} flex w-full items-center gap-3 p-3.5 text-left active:scale-[0.99]`}>
-          <span className="text-2xl" aria-hidden>
-            📚
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-extrabold">Ejercicios</span>
-            <span className="block text-xs text-muted">Con fotos, por músculo y por máquina · favoritos y los vuestros</span>
-          </span>
-        </button>
       </section>
 
-      <button onClick={() => setProgress(true)} className={`${card} flex w-full items-center gap-3 text-left active:scale-[0.99]`}>
-        <span className="text-2xl" aria-hidden>
-          📈
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-extrabold">{isMe ? 'Tu progreso' : `El progreso de ${PEOPLE[whose].name}`}</span>
-          <span className="block text-xs text-muted">
-            {monthRecords > 0 ? `🏆 ${monthRecords} ${monthRecords === 1 ? 'récord' : 'récords'} este mes · ` : ''}Gráficas por ejercicio, músculos, récords, tu mes y cardio
-          </span>
-        </span>
-      </button>
+      {/* Plan */}
+      <PlanCard plan={plan} isMe={isMe} name={PEOPLE[whose].name} upcoming={upcoming.filter((u) => u.date > today || !isMe).slice(0, 3)} today={today} onEdit={() => openSheet({ type: 'plan' })} />
 
       {isMe && othersRecent.length > 0 && (
         <section className="space-y-2">
@@ -363,7 +360,9 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
         </section>
       )}
 
-      <ChallengesSection me={me} workouts={all} onError={onError} />
+      <div id="retos" className="scroll-mt-24">
+        <ChallengesSection me={me} workouts={all} onError={onError} />
+      </div>
 
       {/* Historial */}
       <section className="space-y-2">
