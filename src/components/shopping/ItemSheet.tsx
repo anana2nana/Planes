@@ -14,8 +14,10 @@ export function ItemSheet({ item, onClose, onError, startPicking }: { item: Shop
   const [product, setProduct] = useState<Product | null>(item.product)
   const [price, setPrice] = useState(item.price !== null ? String(item.price).replace('.', ',') : '')
   const [qty, setQty] = useState(item.qty)
+  const [name, setName] = useState(item.name)
+  const cleanName = name.trim().replace(/\s+/g, ' ').slice(0, 80)
   const parsed = parsePrice(price)
-  const dirty = JSON.stringify(options) !== JSON.stringify(item.options) || product?.id !== item.product?.id || parsed !== item.price || qty !== item.qty
+  const dirty = JSON.stringify(options) !== JSON.stringify(item.options) || product?.id !== item.product?.id || parsed !== item.price || qty !== item.qty || (cleanName !== '' && cleanName !== item.name)
 
   const use = (p: Product | null) => {
     setProduct(p)
@@ -34,7 +36,7 @@ export function ItemSheet({ item, onClose, onError, startPicking }: { item: Shop
     if (product?.store === s) use(rest[s === 'mercadona' ? 'ahorramas' : 'mercadona'] ?? null)
   }
   const save = () => {
-    updateShoppingItem(item, { options, product, price: parsed, qty }).catch((e: Error) => onError(e.message))
+    updateShoppingItem(item, { options, product, price: parsed, qty, ...(cleanName && cleanName !== item.name ? { name: cleanName } : {}) }).catch((e: Error) => onError(e.message))
     onClose()
   }
 
@@ -64,6 +66,29 @@ export function ItemSheet({ item, onClose, onError, startPicking }: { item: Shop
         </div>
       ) : (
         <div className="space-y-4">
+          <label className="block text-xs font-semibold text-muted">
+            Nombre en la lista
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={80}
+              placeholder={item.name}
+              aria-label="Nombre en la lista"
+              className="mt-1 h-12 w-full rounded-xl border border-stone-200 bg-surface px-3 text-base font-bold text-ink outline-none focus:border-both"
+            />
+            <span className="mt-1 flex flex-wrap gap-1.5">
+              {product && cleanName !== product.name.slice(0, 80) && (
+                <button type="button" onClick={() => setName(product.name.slice(0, 80))} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-ink">
+                  ✏️ Poner «{product.name.length > 32 ? `${product.name.slice(0, 32)}…` : product.name}»
+                </button>
+              )}
+              {['500 g', '1 kg', '1 l'].map((x) => (
+                <button key={x} type="button" onClick={() => setName((n) => `${n.trim()} ${x}`)} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-ink">
+                  + {x}
+                </button>
+              ))}
+            </span>
+          </label>
           <div>
             <p className="mb-1.5 text-xs font-semibold text-muted">Elige tu opción en cada súper y toca la que vais a comprar</p>
             <div className="grid grid-cols-2 gap-2">

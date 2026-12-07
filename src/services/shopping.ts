@@ -33,9 +33,10 @@ export function addShoppingItem(name: string, section: SectionId, me: PersonId, 
 }
 
 /** Cambiar precio, cantidad o producto (y recordarlo para la próxima vez). */
-export function updateShoppingItem(item: ShoppingItem, patch: { price?: number | null; qty?: number; product?: Product | null; options?: Options }) {
+export function updateShoppingItem(item: ShoppingItem, patch: { price?: number | null; qty?: number; product?: Product | null; options?: Options; name?: string }) {
   const batch = writeBatch(db)
   batch.update(doc(col, item.id), patch)
+  // Lo elegido se recuerda con el nombre con que se apuntó («pan»), aunque ahora se llame «Pan Bimbo 450 g».
   const remember = {
     ...('price' in patch ? { price: patch.price ?? null } : {}),
     ...('product' in patch ? { product: patch.product ?? null } : {}),
