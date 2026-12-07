@@ -56,7 +56,7 @@ function memoryDraftOf(plan: Plan): MemoryDraft {
 }
 
 function todayTitle() {
-  // "Viernes 9 oct": cabe en la cabecera junto al avatar y "En vivo".
+  // "Viernes 9 oct": cabe en la cabecera junto al avatar (y «Sin conexión» si no hay red).
   const d = new Date()
   const wd = new Intl.DateTimeFormat('es-ES', { weekday: 'long' }).format(d)
   const mo = new Intl.DateTimeFormat('es-ES', { month: 'short' }).format(d).replace('.', '')
@@ -220,7 +220,7 @@ function Home({ user, me }: { user: User; me: PersonId }) {
             </p>
             <h1 className="truncate text-2xl font-extrabold leading-tight tracking-tight">{areaTitle ? areaTitle.title : tab === 'hoy' ? todayTitle() : TAB_TITLE[tab]}</h1>
           </div>
-          <SyncBadge offline={sync.offline && !sync.loading} pending={sync.pending} />
+          <SyncBadge offline={sync.offline && !sync.loading} />
         </div>
       </header>
 
@@ -336,21 +336,12 @@ function NavButton({ active, onClick, icon, label }: { active: boolean; onClick:
   )
 }
 
-function SyncBadge({ offline, pending }: { offline: boolean; pending: boolean }) {
-  if (offline) {
-    return (
-      <span className="flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-700">
-        <CloudOffIcon className="size-3.5" /> Sin conexión
-      </span>
-    )
-  }
+/** Solo aparece si no hay conexión (cuando todo va bien no hace falta decirlo). */
+function SyncBadge({ offline }: { offline: boolean }) {
+  if (!offline) return null
   return (
-    <span className="flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs font-bold text-emerald-600 shadow-sm" title="Sincronizado en tiempo real">
-      <span className="relative flex size-2">
-        <span className={`absolute inline-flex size-full rounded-full bg-emerald-400 opacity-75 ${pending ? 'animate-ping' : ''}`} />
-        <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-      </span>
-      {pending ? 'Guardando' : 'En vivo'}
+    <span className="flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-700">
+      <CloudOffIcon className="size-3.5" /> Sin conexión
     </span>
   )
 }
