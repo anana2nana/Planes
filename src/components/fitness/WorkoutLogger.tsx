@@ -9,6 +9,7 @@ import { ATHLETE_META as PEOPLE } from './athletes'
 import { ATHLETES, type Athlete as PersonId } from '../../lib/fitness'
 import { BottomSheet } from '../BottomSheet'
 import { CloseIcon, PlusIcon, TrashIcon } from '../Icons'
+import { copyWorkout } from './WorkoutDetail'
 import { ExerciseInfo, ExercisePicker, ExerciseThumb } from './ExercisePicker'
 
 export type WorkoutDraft = Omit<Workout, 'id'> & { id?: string }
@@ -76,6 +77,7 @@ export function WorkoutLogger({
   history,
   me,
   onClose,
+  onFinished,
   onError,
 }: {
   initial: WorkoutDraft
@@ -84,6 +86,8 @@ export function WorkoutLogger({
   history: Workout[]
   me: PersonId
   onClose: () => void
+  /** Al acabar un entreno en directo: lo guardado (para enseñar el resumen y copiarlo). */
+  onFinished?: (w: Workout) => void
   onError: (m: string) => void
 }) {
   const close = useLayer('workout', onClose)
@@ -170,9 +174,13 @@ export function WorkoutLogger({
       .map((e) => (e.group === 'cardio' ? e : { ...e, sets: e.sets.filter((s) => s.done) }))
       .filter((e) => e.sets.length || e.minutes || e.km)
     const duration = startedAt !== null ? Math.max(1, Math.round((Date.now() - startedAt) / 60000)) : w.duration
-    saveWorkout({ ...w, entries, duration }, onError)
+    const id = saveWorkout({ ...w, entries, duration }, onError)
     if (live) writeLive(me, null)
-    onError(live ? '💪 ¡Entreno guardado!' : 'Guardado')
+    if (live && onFinished) {
+      const done = { ...w, id: w.id ?? id, entries, duration, notes: w.notes ?? '' } as Workout
+      // Primero se cierra (vuelve atrás en el historial) y luego se abre el resumen encima.
+      window.addEventListener('popstate', () => setTimeout(() => onFinished(done), 0), { once: true })
+    } else onError(live ? '💪 ¡Entreno guardado!' : 'Guardado')
     close()
   }
   const discard = () => {
@@ -298,6 +306,11 @@ export function WorkoutLogger({
               ))}
             </select>
           </label>
+          {!live && w.id && hasData && (
+            <button onClick={() => copyWorkout({ ...(w as Workout) }, history, onError)} className="font-bold text-muted">
+              📋 Copiar para ChatGPT
+            </button>
+          )}
           {live ? (
             <button onClick={() => setConfirm('discard')} className="font-bold text-rose-600">
               Descartar entreno

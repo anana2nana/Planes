@@ -232,6 +232,26 @@ function ExerciseDetail({
     if (!photo && !n.trim()) deleteCustomExercise(`base-${ex.id}`).catch((e: Error) => onError(e.message))
     else saveCustomExercise({ id: `base-${ex.id}`, base: ex.id, name: ex.name, group: ex.group, equipment: ex.equipment, measure: ex.measure, photo, note: n, by: me }, onError)
   }
+  // La nota se guarda sola mientras escribes (y al salir con el «atrás» del móvil, que no avisa con onBlur).
+  const pending = useRef<string | null>(null)
+  const saveRef = useRef(saveOverride)
+  saveRef.current = saveOverride
+  const flushNote = () => {
+    const n = pending.current
+    pending.current = null
+    if (n !== null) saveRef.current({ note: n.trim() })
+  }
+  useEffect(() => {
+    if (note === ex.note || note.trim() === ex.note.trim()) {
+      pending.current = null
+      return
+    }
+    pending.current = note
+    const t = setTimeout(flushNote, 700)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note])
+  useEffect(() => () => flushNote(), [])
   const onFile = async (f: File | undefined) => {
     if (!f) return
     try {
@@ -291,7 +311,7 @@ function ExerciseDetail({
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            onBlur={() => note !== ex.note && saveOverride({ note: note.trim() })}
+            onBlur={flushNote}
             rows={2}
             maxLength={500}
             placeholder="Una nota: cuál es la máquina, la altura del asiento…"

@@ -650,3 +650,9 @@ test('activity.ts es la misma copia que la de la app', () => {
   const app = fileURLToPath(new URL('../../src/lib/activity.ts', import.meta.url))
   assert.equal(readFileSync(here, 'utf8'), readFileSync(app, 'utf8'))
 })
+
+test('energy.ts es la misma copia que la de la app', () => {
+  const here = fileURLToPath(new URL('../src/energy.ts', import.meta.url))
+  const app = fileURLToPath(new URL('../../src/lib/energy.ts', import.meta.url))
+  assert.equal(readFileSync(here, 'utf8'), readFileSync(app, 'utf8'))
+})

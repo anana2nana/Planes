@@ -14,6 +14,7 @@ import { parseRepeat } from './recurrence.js'
 import { BBS_PEOPLE, addedPushes as bbsAddedPushes, endingPushes as bbsEndingPushes, parseBbsItem, ymdOf as bbsYmd, type BbsPerson, type BbsPush } from './bbs.js'
 import { parseIngest, type IngestPayload } from './activity.js'
 import { ECB_EURIBOR_URL, parseEcbCsv } from './euribor.js'
+import { BOE_HTML_URL, BOE_SUMARIO_URL, BOE_XML_URL, ESIOS_PVPC_URL, REDATA_PVPC_URL, findGasItems, gasAlert, greenAlert, parseEsiosPvpc, parseGasResolution, parseReDataPvpc, tomorrowAlert, type GasPeriod, type GasTariff, type HourPrice } from './energy.js'
 import { chorePushes, giftPushes, homePushes, petPushes, type GiftLite, capsulePushes, healthPushes, paperPushes, subPushes, upkeepPushes, type UpkeepLite } from './homeAlerts.js'
 import { buildIcs, feedPlans, type IcsPlan } from './ics.js'
 import { challengePushes, parseChallenge, type ChallengeWorkout } from './challenges.js'
@@ -784,4 +785,162 @@ export const healthIngest = onRequest({ invoker: 'public', maxInstances: 2, time
   }
   await ref.set({ lastSync: now, lastCounts: { days: p.days.length, weights: p.weights.length, sessions: p.sessions.length } }, { merge: true })
   res.json({ ok: true, days: p.days.length, weights: p.weights.length, sessions: p.sessions.length })
+})
+
+// ─── Luz (PVPC) y gas regulado (TUR) ───────────────────────────────────────
+// Precios en rates/pvpc-<fecha> y rates/gas (los leen los dos; solo escribe el servidor).
+// Preferencias en config/energy: alerts.<persona> = { green, tomorrow, gas }, gasTariff.
+
+const PEOPLE: Person[] = ['nita', 'kitos']
+const madrid = (d = new Date()) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(d).map((x) => [x.type, x.value]))
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) }
+}
+const addDaysYmd = (date: string, n: number) => {
+  const d = new Date(`${date}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+interface EnergyAlerts {
+  green: boolean
+  tomorrow: boolean
+  gas: boolean
+}
+async function energyConfig(): Promise<{ alerts: Record<Person, EnergyAlerts>; gasTariff: GasTariff }> {
+  const x = (await db.doc('config/energy').get()).data() ?? {}
+  const one = (v: Partial<EnergyAlerts> | undefined): EnergyAlerts => ({ green: v?.green === true, tomorrow: v?.tomorrow === true, gas: v?.gas !== false })
+  const t = x.gasTariff === 'TUR2' || x.gasTariff === 'TUR3' ? x.gasTariff : 'TUR1'
+  return { alerts: { nita: one(x.alerts?.nita), kitos: one(x.alerts?.kitos) }, gasTariff: t }
+}
+const ENERGY_UA = { 'User-Agent': 'Mozilla/5.0 (compatible; casa-app/1.0)', Accept: 'application/json' }
+
+/** Descarga el PVPC de un día (ESIOS y, si falla, REData) y lo guarda. null si aún no está publicado. */
+async function fetchPvpc(date: string): Promise<HourPrice[] | null> {
+  const ref = db.doc(`rates/pvpc-${date}`)
+  const have = await ref.get()
+  const saved = have.get('hours')
+  if (Array.isArray(saved) && saved.length >= 23) return saved as HourPrice[]
+  const tries: [string, string, (j: unknown, d: string) => HourPrice[]][] = [
+    ['ESIOS', ESIOS_PVPC_URL(date), parseEsiosPvpc],
+    ['REData', REDATA_PVPC_URL(date), parseReDataPvpc],
+  ]
+  for (const [source, url, parse] of tries) {
+    try {
+      const res = await fetch(url, { headers: ENERGY_UA, signal: AbortSignal.timeout(20000) })
+      if (!res.ok) {
+        logger.warn(`PVPC ${date}: ${source} respondió ${res.status}`)
+        continue
+      }
+      const hours = parse(await res.json(), date)
+      if (hours.length >= 23) {
+        await ref.set({ date, hours, source, updatedAt: FieldValue.serverTimestamp() })
+        logger.info(`PVPC ${date}: ${hours.length} horas de ${source}`)
+        return hours
+      }
+      logger.warn(`PVPC ${date}: ${source} no trae el día completo (${hours.length})`)
+    } catch (e) {
+      logger.warn(`PVPC ${date}: ${source} falló: ${(e as Error).message}`)
+    }
+  }
+  return null
+}
+
+/** Cada hora (y cinco): baja los precios de hoy y, desde las 20:00, los de mañana; y avisa. */
+export const energyPrices = onSchedule({ schedule: '5 * * * *', timeZone: 'Europe/Madrid', timeoutSeconds: 120 }, async () => {
+  const { date, hour } = madrid()
+  const cfg = await energyConfig()
+  const today = await fetchPvpc(date)
+  const pushes: Push[] = []
+  if (today) {
+    const a = greenAlert(today, hour)
+    if (a) for (const p of PEOPLE) if (cfg.alerts[p].green) pushes.push({ to: p, kind: 'activity', title: a.title, body: a.body, tag: `luz-${date}-${hour}` })
+  }
+  if (hour >= 20) {
+    const tomorrow = addDaysYmd(date, 1)
+    const t = await fetchPvpc(tomorrow)
+    const ref = db.doc(`rates/pvpc-${tomorrow}`)
+    // A las 21:05 (o en cuanto llegue, si REE se retrasa), una vez.
+    if (t && hour >= 21 && !(await ref.get()).get('tomorrowSent')) {
+      const a = tomorrowAlert(t)
+      if (a) for (const p of PEOPLE) if (cfg.alerts[p].tomorrow) pushes.push({ to: p, kind: 'activity', title: a.title, body: a.body, tag: `luz-manana-${tomorrow}` })
+      await ref.set({ tomorrowSent: true }, { merge: true })
+    }
+  }
+  await Promise.all(pushes.map(send))
+})
+
+/** Busca en los sumarios del BOE de esos días la resolución de la TUR del gas; guarda lo nuevo y avisa. */
+async function checkGas(days: string[]): Promise<GasPeriod | null> {
+  const ref = db.doc('rates/gas')
+  const data = (await ref.get()).data() ?? {}
+  const history: GasPeriod[] = Array.isArray(data.history) ? data.history : []
+  let found: GasPeriod | null = null
+  for (const day of days) {
+    try {
+      const res = await fetch(BOE_SUMARIO_URL(day.replace(/-/g, '')), { headers: ENERGY_UA, signal: AbortSignal.timeout(20000) })
+      if (!res.ok) continue // domingos y festivos no hay BOE (404)
+      for (const item of findGasItems(await res.json())) {
+        if (history.some((h) => h.boeId === item.id)) continue
+        const doc = await fetch(BOE_XML_URL(item.id), { headers: { ...ENERGY_UA, Accept: 'application/xml' }, signal: AbortSignal.timeout(20000) })
+        if (!doc.ok) continue
+        const r = parseGasResolution(await doc.text(), day)
+        if (!r) {
+          logger.warn(`Gas: ${item.id} no trae la tabla de la TUR (¿cambió el formato?)`)
+          continue
+        }
+        const period: GasPeriod = { ...r, boeId: item.id, title: item.title.slice(0, 300), url: BOE_HTML_URL(item.id), published: day }
+        // Una corrección del mismo trimestre sustituye a la anterior.
+        const rest = history.filter((h) => h.from !== period.from)
+        history.splice(0, history.length, ...[...rest, period].sort((a, b) => b.from.localeCompare(a.from)).slice(0, 16))
+        if (!found || period.from >= found.from) found = period
+        logger.info(`Gas: ${item.id} desde ${period.from}`, period.tur)
+      }
+    } catch (e) {
+      logger.warn(`Gas: BOE ${day} falló: ${(e as Error).message}`)
+    }
+  }
+  await ref.set({ history, checkedAt: FieldValue.serverTimestamp() }, { merge: true })
+  if (found) {
+    const cfg = await energyConfig()
+    const before = history.find((h) => h.from < found!.from)
+    const a = gasAlert(found, before, cfg.gasTariff)
+    if (a) await Promise.all(PEOPLE.filter((p) => cfg.alerts[p].gas).map((p) => send({ to: p, kind: 'activity', title: a.title, body: a.body, tag: `gas-${found!.from}` })))
+  }
+  return found
+}
+
+/** Cada mañana: el BOE de hoy (las resoluciones salen a finales de marzo, junio, septiembre y diciembre). */
+export const gasPrices = onSchedule({ schedule: '50 9 * * *', timeZone: 'Europe/Madrid', timeoutSeconds: 120 }, async () => {
+  const { date } = madrid()
+  const m = Number(date.slice(5, 7))
+  const d = Number(date.slice(8, 10))
+  // Solo hace falta mirar de verdad en la segunda quincena de los meses de fin de trimestre.
+  if (m % 3 !== 0 || d < 15) return
+  await checkGas([date])
+})
+
+/** Botón «Actualizar» de Luz y gas: hoy y mañana de la luz, y el gas de los dos últimos trimestres. */
+export const energyNow = onCall({ timeoutSeconds: 300 }, async (req) => {
+  if (!personOf(req.auth)) throw new HttpsError('permission-denied', 'Este espacio es privado.')
+  const { date, hour } = madrid()
+  const light = await fetchPvpc(date)
+  if (hour >= 20) await fetchPvpc(addDaysYmd(date, 1))
+  // Del 15 al 31 de los dos últimos meses de fin de trimestre (y lo que va de este mes).
+  const days: string[] = []
+  const [y, mo] = date.split('-').map(Number)
+  for (let back = 0; back < 7; back++) {
+    const dt = new Date(Date.UTC(y, mo - 1 - back, 1))
+    const yy = dt.getUTCFullYear()
+    const mm = dt.getUTCMonth() + 1
+    if (mm % 3 !== 0) continue
+    for (let dd = 15; dd <= 31; dd++) {
+      const day = `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`
+      if (day <= date && new Date(`${day}T12:00:00Z`).getUTCMonth() + 1 === mm) days.push(day)
+    }
+    if (days.length > 30) break
+  }
+  const gas = (await db.doc('rates/gas').get()).get('history')
+  const need = !Array.isArray(gas) || !gas.length ? days : days.filter((d) => d >= addDaysYmd(date, -20))
+  const found = await checkGas(need)
+  return { light: !!light, gas: !!found || (Array.isArray(gas) && gas.length > 0), checkedDays: need.length }
 })

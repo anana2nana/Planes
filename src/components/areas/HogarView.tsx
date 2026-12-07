@@ -17,11 +17,13 @@ import { PapersView, paperDays, usePapers } from '../papers/PapersView'
 import { expiryLevel, monthlyCost, nextRenewal, daysTo } from '../../lib/due'
 import { CarView, UpkeepView, useUpkeep } from '../upkeep/UpkeepView'
 import { SubsView, useSubs } from '../subs/SubsView'
+import { EnergyView, useLightNow } from '../energy/EnergyView'
+import { blockText, kwh } from '../../lib/energy'
 import { AreaTitle, Tile } from '../hub/Tile'
 import type { AreaTitleInfo } from './types'
 
-type Section = 'meroe' | 'compra' | 'gata' | 'notas' | 'papeles' | 'mantenimiento' | 'coche' | 'suscripciones' | 'reto' | 'muebles'
-const TITLE: Record<Section, string> = { meroe: 'MEROE', compra: 'Lista de la compra', gata: 'La gata', notas: 'Notas de casa', papeles: 'Papeles', mantenimiento: 'Mantenimiento', coche: 'El coche', suscripciones: 'Suscripciones', reto: 'Reto de tareas', muebles: 'Muebles y deco' }
+type Section = 'meroe' | 'compra' | 'gata' | 'notas' | 'papeles' | 'mantenimiento' | 'coche' | 'suscripciones' | 'reto' | 'muebles' | 'luz'
+const TITLE: Record<Section, string> = { meroe: 'MEROE', compra: 'Lista de la compra', gata: 'La gata', notas: 'Notas de casa', papeles: 'Papeles', mantenimiento: 'Mantenimiento', coche: 'El coche', suscripciones: 'Suscripciones', reto: 'Reto de tareas', muebles: 'Muebles y deco', luz: 'Luz y gas' }
 
 /** Hogar: la casa (MEROE), la compra, la gata y las notas. Cada cosa es un espacio. */
 export function HogarView({ me, onError, onTitle }: { me: PersonId; onError: (m: string) => void; onTitle: (t: AreaTitleInfo | null) => void }) {
@@ -43,6 +45,7 @@ export function HogarView({ me, onError, onTitle }: { me: PersonId; onError: (m:
   if (section === 'suscripciones') return <SubsView me={me} onError={onError} />
   if (section === 'reto') return <ChoresView me={me} onError={onError} />
   if (section === 'muebles') return <FurnishView me={me} onError={onError} />
+  if (section === 'luz') return <EnergyView me={me} onError={onError} />
   return <HogarHub onOpen={open} />
 }
 
@@ -52,6 +55,7 @@ function HogarHub({ onOpen }: { onOpen: (s: Section) => void }) {
   const { profile, care } = usePet()
   const { notes } = useNotes()
   const furn = useFurnitureSummary()
+  const light = useLightNow()
   const today = new Date()
   const next = config ? nextPayment(items, config, today) : null
   const pending = shopping.filter((i) => !i.done)
@@ -93,6 +97,16 @@ function HogarHub({ onOpen }: { onOpen: (s: Section) => void }) {
           <Tile emoji="🛋️" title="Muebles y deco" onClick={() => onOpen('muebles')} muted={furn.total === 0}>
             {furn.total === 0 ? 'Por habitaciones, opciones de cualquier tienda y avisos si bajan de precio' : `${furn.open} por comprar${furn.chosen ? ` · ${furn.chosen} elegidas` : ''}`}
             {furn.drops > 0 && <span className="block font-bold text-emerald-700">📉 {furn.drops} {furn.drops === 1 ? 'ha bajado' : 'han bajado'} de precio</span>}
+          </Tile>
+          <Tile emoji="⚡" title="Luz y gas" onClick={() => onOpen('luz')} muted={!light}>
+            {light?.price != null ? (
+              <>
+                {light.level === 'green' ? '🟢' : light.level === 'red' ? '🔴' : '🟡'} Ahora <b className="tabular text-ink">{kwh(light.price)}</b>
+                <span className="block">{light.green ? `Barata: ${blockText(light.green)}` : 'Hoy ya no hay horas baratas'}</span>
+              </>
+            ) : (
+              'Precio de la luz por horas, aviso cuando esté barata y el gas regulado'
+            )}
           </Tile>
           <Tile emoji="🛒" title="Compra" onClick={() => onOpen('compra')} muted={pending.length === 0}>
             {pending.length === 0 ? (

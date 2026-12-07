@@ -17,7 +17,7 @@ import {
   ymd,
   type Routine,
 } from '../../lib/fitness'
-import { ATHLETES, athleteColor, type Athlete as PersonId } from '../../lib/fitness'
+import { ATHLETES, athleteColor, type Athlete as PersonId, type Workout } from '../../lib/fitness'
 import { ATHLETE_META as PEOPLE, AthleteAvatar } from './athletes'
 import { BottomSheet } from '../BottomSheet'
 import { PlusIcon } from '../Icons'
@@ -27,6 +27,7 @@ import { ImportView } from './ImportView'
 import { ProgressView } from './ProgressView'
 import { monthSummary } from '../../lib/progress'
 import { RoutineEditor, emptyRoutine, type RoutineDraft } from './RoutineEditor'
+import { WorkoutDetail } from './WorkoutDetail'
 import { WorkoutLogger, readLive, type WorkoutDraft } from './WorkoutLogger'
 
 const dayFmt = new Intl.DateTimeFormat('es-ES', {
@@ -68,6 +69,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
   const [importing, setImporting] = useState(false)
   const [weekOffset, setWeekOffset] = useState(0)
   const [pastDate, setPastDate] = useState<string | null>(null)
+  const [detail, setDetail] = useState<{ w: Workout; saved?: boolean } | null>(null)
   useEffect(() => {
     if (sheet?.type !== 'start') setPastDate(null)
   }, [sheet])
@@ -121,6 +123,9 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
     } else open()
   }
   const resume = () => live && setLogger({ initial: live.workout, startedAt: live.startedAt })
+  const openWorkout = (w: Workout) => (w.owner === me ? setLogger({ initial: w, startedAt: null }) : setDetail({ w }))
+  // Lo último de los otros (para ver qué han hecho sin cambiar de pestaña).
+  const othersRecent = all.filter((w) => w.owner !== me && w.date >= addDaysStr(today, -14)).slice(0, 5)
 
   return (
     <div className="space-y-5">
@@ -179,8 +184,8 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
             return (
               <button
                 key={d}
-                disabled={!isMe || d > today}
-                onClick={() => (ws.length ? setLogger({ initial: ws[0], startedAt: null }) : openSheet({ type: 'start', date: d }))}
+                disabled={d > today || (!isMe && !ws.length)}
+                onClick={() => (ws.length ? openWorkout(ws[0]) : openSheet({ type: 'start', date: d }))}
                 aria-label={`${dayFmt.format(parse(d))}: ${ws.length ? 'ver el entreno' : 'apuntar un entreno'}`}
                 className="relative flex flex-col items-center gap-1 active:scale-95 disabled:active:scale-100"
               >
@@ -333,6 +338,31 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
         </span>
       </button>
 
+      {isMe && othersRecent.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-muted">👀 Lo último de los demás</h2>
+          <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-surface shadow-[0_4px_16px_-6px_rgba(42,34,51,0.08)]">
+            {othersRecent.map((w) => (
+              <li key={w.id}>
+                <button onClick={() => setDetail({ w })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-stone-50">
+                  <AthleteAvatar who={w.owner} className="size-8 shrink-0 text-xs" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold">
+                      {PEOPLE[w.owner].name} · {w.name}
+                      {w.entries.some((e) => isRecord(all.filter((x) => x.owner === w.owner), w, e)) && ' 🏆'}
+                    </span>
+                    <span className="block truncate text-xs capitalize text-muted">
+                      {dayFmt.format(parse(w.date))} · {[...new Set(w.entries.map((e) => GROUPS[e.group].emoji))].join('')} {w.entries.length} {w.entries.length === 1 ? 'ejercicio' : 'ejercicios'}
+                      {w.duration ? ` · ${w.duration} min` : ''}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <ChallengesSection me={me} workouts={all} onError={onError} />
 
       {/* Historial */}
@@ -346,7 +376,7 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
           <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl bg-surface shadow-[0_4px_16px_-6px_rgba(42,34,51,0.08)]">
             {workouts.slice(0, 20).map((w) => (
               <li key={w.id}>
-                <button disabled={!isMe} onClick={() => setLogger({ initial: w, startedAt: null })} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-stone-50">
+                <button onClick={() => openWorkout(w)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-stone-50">
                   <span className="w-16 shrink-0 text-xs font-bold capitalize text-muted">{dayFmt.format(parse(w.date))}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">
@@ -422,6 +452,21 @@ export function TrainingView({ me, onError }: { me: PersonId; onError: (m: strin
             setLogger(null)
             setLive(readLive(me))
           }}
+          onFinished={(w) => setDetail({ w, saved: true })}
+          onError={onError}
+        />
+      )}
+      {detail && (
+        <WorkoutDetail
+          workout={all.find((w) => w.id === detail.w.id) ?? detail.w}
+          history={all}
+          saved={detail.saved}
+          onEdit={detail.w.owner === me ? () => {
+            const w = all.find((x) => x.id === detail.w.id) ?? detail.w
+            window.addEventListener('popstate', () => setTimeout(() => setLogger({ initial: w, startedAt: null }), 0), { once: true })
+            history.back()
+          } : undefined}
+          onClose={() => setDetail(null)}
           onError={onError}
         />
       )}
